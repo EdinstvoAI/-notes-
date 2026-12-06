@@ -5,7 +5,7 @@ import { attachGlass, type GlassOptions } from "@edinstvo/glass";
 const selector = [
   ".topbar .group", ".sheet", ".crumb", ".search-panel", ".menu", ".cal-draft",
   ".unlock-sheet", ".pin-card", ".toast", ".board-card", ".hover-hint", ".tray",
-  ".cal-modes", ".new-task", ".device-code.big", ".outline-pill",
+  ".cal-modes", ".new-task", ".outline-pill",
   ".pill:not(.primary-pill):not(.danger)",
 ].join(",");
 type Surface = ReturnType<typeof attachGlass>;
@@ -40,7 +40,7 @@ function options(host: HTMLElement): GlassOptions {
 
 // Пока идёт первый вход, приложение под ним закрыто непрозрачным слоем, но библиотека подмешивает стекло
 // нижних поверхностей в верхние — ободы его листа светились полосами по краям листа шагов (issue #9).
-const wanted = (host: HTMLElement) => host.matches(selector) && !(host.closest("#app") && document.querySelector(".unlock.onboarding"));
+const wanted = (host: HTMLElement) => host.matches(selector) && !host.closest(".blur-out") && !(host.closest("#app") && document.querySelector(".unlock.onboarding"));
 
 function sync() {
   pending = 0;

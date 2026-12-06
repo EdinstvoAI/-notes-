@@ -87,7 +87,9 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npx tauri build --no-bundle
+        id: build_native
       - name: Test vault
+        id: test_vault
         run: |
           $v = "$env:RUNNER_TEMP\vault"
           New-Item -ItemType Directory -Force "$v\проекты" | Out-Null
@@ -171,6 +173,7 @@ jobs:
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           }
       - name: Self-test
+        if: ${{ !cancelled() && steps.build_native.outcome == 'success' && steps.test_vault.outcome == 'success' }}
         run: |
           $env:NOTES_SELFTEST = "1"
           $env:NOTES_SELFTEST_LOG = "$env:RUNNER_TEMP\selftest.log"
@@ -187,3 +190,39 @@ jobs:
             ${{ runner.temp }}/selftest.log
             ${{ runner.temp }}/native-window.png
           if-no-files-found: warn
+
+  ui-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - name: checkout desktop
+        working-directory: .
+        run: |
+          git init -q . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git config core.protectNTFS false && git sparse-checkout set desktop
+          git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.52.0
+      - run: npx playwright install chromium
+      - name: Calendar regression with video
+        run: |
+          npm run dev -- --host 127.0.0.1 > vite-test.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:1420/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/calendar-ui.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-evidence-${{ matrix.os }}
+          path: |
+            desktop/ui-evidence/
+            desktop/vite-test.log

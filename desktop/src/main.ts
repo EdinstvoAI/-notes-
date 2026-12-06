@@ -156,7 +156,7 @@ new ResizeObserver(() => {
 }).observe(app);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   // Системная смена темы — тоже наплывом, как ThemeCrossfade на маке.
-  document.documentElement.classList.add("theming"); setTimeout(() => document.documentElement.classList.remove("theming"), 600);
+  animateTheme();
   paintSlats(); applyPrefs(prefs);
 });
 
@@ -645,14 +645,20 @@ async function ensureFolder(name: string) {
 
 // ——— настройки интерфейса: тема, размер текста, орфография ———
 let prefs: Prefs = {};
-function applyPrefs(next: Prefs) {
-  prefs = next;
+let themeTimer = 0;
+function animateTheme() {
   const root = document.documentElement;
-  // Смена темы — плавно, как ThemeCrossfade на маке (0,5 с), а не рывком.
-  if (prefs.theme !== undefined && prefs.theme !== next.theme) {
-    root.classList.add("theming");
-    setTimeout(() => root.classList.remove("theming"), 600);
-  }
+  root.classList.add("theming");
+  // Commit transition styles before changing the color tokens.
+  void getComputedStyle(document.body).backgroundColor;
+  clearTimeout(themeTimer);
+  themeTimer = window.setTimeout(() => root.classList.remove("theming"), 600);
+}
+function applyPrefs(next: Prefs) {
+  const root = document.documentElement;
+  const nextDark = next.theme === "dark" || (next.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  if (!forced && isDark() !== nextDark) animateTheme();
+  prefs = next;
   if (!forced) {
     if (next.theme === "light" || next.theme === "dark") root.dataset.theme = next.theme;
     else delete root.dataset.theme;

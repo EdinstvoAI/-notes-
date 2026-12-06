@@ -282,15 +282,15 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   background: rgba(var(--sheet), 1); padding-right: 6px; }
 .cal-hour:first-child small { display: none; }
 .cal-cols { position: absolute; left: 52px; right: 0; top: 0; bottom: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); }
-.cal-col { position: relative; border-left: 1px solid var(--line); cursor: cell; }
+.cal-col { position: relative; cursor: cell; }
 .cal-col.today { background: rgba(229, 77, 51, 0.025); }
 /* Как в Календаре Apple: компактный системный шрифт, название цветом календаря, под ним время;
    под цветом непрозрачный фон — верхний слой закрывает нижний. */
-.cal-event { position: absolute; padding: 3px 3px 3px 6px; border-radius: 8px; overflow: hidden; font: 600 11px/1.25 system-ui, sans-serif;
-  color: color-mix(in srgb, var(--coral) 65%, rgb(var(--fg))); background: linear-gradient(rgba(229, 77, 51, 0.2), rgba(229, 77, 51, 0.2)), rgb(var(--bg)); box-shadow: inset 3px 0 0 var(--coral); cursor: grab; z-index: 1;
+.cal-event { position: absolute; padding: 6px 8px; border-radius: 10px; overflow: hidden; font: 400 12px/1.15 "Martian", system-ui, sans-serif;
+  color: var(--ink); background: linear-gradient(rgba(229, 77, 51, 0.12), rgba(229, 77, 51, 0.12)), rgb(var(--bg)); box-shadow: none; cursor: grab; z-index: 1;
   display: flex; flex-direction: column; gap: 2px; transition: box-shadow .2s; }
 .cal-event span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.cal-event small { font-size: 10px; opacity: .8; white-space: nowrap; }
+.cal-event small { font-size: 12px; color: var(--coral); white-space: nowrap; }
 .cal-event.short { flex-direction: row; align-items: center; gap: 6px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
 .cal-event.short span { -webkit-line-clamp: 1; }
 .cal-event.urgent span::after { content: " !!"; color: var(--coral); }
@@ -737,9 +737,10 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .keycap.recording { box-shadow: inset 0 0 0 1px var(--coral); }
 
 /* Календарь Apple (calendar.ts): цвет события — цвет его календаря, список календарей слева, «дать доступ». */
-.cal-event.apple { color: color-mix(in srgb, var(--ev) 70%, rgb(var(--fg)));
-  background: linear-gradient(color-mix(in srgb, var(--ev) 20%, transparent), color-mix(in srgb, var(--ev) 20%, transparent)), rgb(var(--bg));
-  box-shadow: inset 3px 0 0 var(--ev); }
+.cal-event.apple { color: var(--ink);
+  background: linear-gradient(color-mix(in srgb, var(--ev) 12%, transparent), color-mix(in srgb, var(--ev) 12%, transparent)), rgb(var(--bg));
+  box-shadow: none; }
+.cal-event.apple small { color: color-mix(in srgb, var(--ev) 75%, var(--ink)); }
 .cal-chip[style*="--ev"] { box-shadow: inset 3px 0 0 var(--ev); background: color-mix(in srgb, var(--ev) 20%, transparent); }
 .cal-grant { margin-top: 40px; padding: 10px 15px; border-radius: 999px; font-size: 13px; background: var(--primary); color: var(--on-primary); }
 .cal-grant:active { transform: scale(.96); }

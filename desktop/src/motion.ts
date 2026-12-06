@@ -10,6 +10,15 @@ export function blurIn(el: HTMLElement) {
 // до замены, поставить — после: `const out = leaving(el); …замена…; out(родитель)`.
 export function leaving(el: HTMLElement) {
   const ghost = el.cloneNode(true) as HTMLElement;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  // Canvas pixels are not cloned by cloneNode. Preserve the outgoing material.
+  const sourceCanvases = el.querySelectorAll("canvas");
+  ghost.querySelectorAll("canvas").forEach((canvas, index) => {
+    const source = sourceCanvases[index];
+    if (!source) return;
+    try { canvas.getContext("2d")?.drawImage(source, 0, 0); } catch { /* unavailable surface */ }
+  });
   const box = { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
   const scrolled = [el, ...el.querySelectorAll<HTMLElement>("*")].map((n, i) => [i, n.scrollTop] as const).filter(([, y]) => y > 0);
   return (parent: HTMLElement) => {
