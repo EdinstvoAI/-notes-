@@ -83,3 +83,66 @@ fn hidden_folder() {
     assert!(call(&s, "create_note", json!({"title":"x","folder":"проекты"})).1);
     assert!(!call(&s, "list_notes", json!({})).0.contains("проекты"));
 }
+
+fn make_dir_link(target: &std::path::Path, link: &std::path::Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+    }
+}
+
+/// #26: create_note и add_task не создают файлы вне хранилища через ссылку и несуществующую подпапку.
+#[test]
+fn write_through_external_link_with_missing_subdirs_blocked() {
+    let (d, v) = vault();
+    let outside = tempfile::tempdir().unwrap();
+    make_dir_link(outside.path(), &d.path().join("alias"));
+    let s = server(&v);
+
+    assert!(call(&s, "create_note", json!({"folder":"alias/newdir","title":"audit","text":"DUMMY"})).1);
+    assert!(!outside.path().join("newdir").exists());
+
+    assert!(call(&s, "add_task", json!({"title":"task","note":"alias/newdir/tasks.md"})).1);
+    assert!(!outside.path().join("newdir").exists());
+}
+
+/// #27: смена регистра, alias на закрытую папку, alias на dot-папку и цепочка ссылок не обходят hidden.
+#[test]
+fn hidden_folder_cannot_be_bypassed_by_case_or_alias() {
+    let (d, v) = vault();
+    fs::create_dir_all(d.path().join("private")).unwrap();
+    fs::write(d.path().join("private/hidden.md"), "HIDDEN_DUMMY").unwrap();
+    fs::create_dir_all(d.path().join(".secret")).unwrap();
+    fs::write(d.path().join(".secret/s.md"), "DOT_DUMMY").unwrap();
+
+    make_dir_link(&d.path().join("private"), &d.path().join("public-alias"));
+    make_dir_link(&d.path().join("public-alias"), &d.path().join("chain-alias"));
+    make_dir_link(&d.path().join(".secret"), &d.path().join("dot-alias"));
+
+    let s = Server { vault: &v, allow_writes: true, hidden: HashSet::from(["private".to_string()]), log: None };
+
+    // Смена регистра
+    assert!(call(&s, "read_note", json!({"path":"PRIVATE/hidden.md"})).1);
+    assert!(call(&s, "list_notes", json!({"folder":"PRIVATE"})).1);
+    assert!(call(&s, "create_note", json!({"title":"x","folder":"PRIVATE/sub"})).1);
+
+    // Прямой alias и цепочка ссылок
+    assert!(call(&s, "read_note", json!({"path":"public-alias/hidden.md"})).1);
+    assert!(call(&s, "read_note", json!({"path":"chain-alias/hidden.md"})).1);
+    assert!(call(&s, "create_note", json!({"title":"x","folder":"public-alias/newdir"})).1);
+    assert!(call(&s, "add_task", json!({"title":"t","note":"public-alias/newdir/a.md"})).1);
+
+    // Alias на dot-папку
+    assert!(call(&s, "read_note", json!({"path":"dot-alias/s.md"})).1);
+
+    // Разрешённые заметки остаются доступны
+    assert!(!call(&s, "read_note", json!({"path":"проекты/план.md"})).1);
+}

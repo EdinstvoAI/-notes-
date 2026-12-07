@@ -2,6 +2,7 @@
 //! с хранилищем по stdio, JSON-RPC построчно, без сети. Пишет только новое — заметку или строку задачи;
 //! чужой текст не переписывает. Коммит делает приложение, как после любой правки снаружи.
 
+use crate::names::compare_key;
 use crate::Vault;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -111,6 +112,8 @@ impl Server<'_> {
                 let title = need("title")?.replace('/', "-");
                 let folder = self.check(&s("folder"), true)?;
                 std::fs::create_dir_all(self.vault.resolve(&folder).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                // Папки уже на диске: ссылку могли подменить между проверкой и созданием — проверяем снова.
+                let folder = self.check(&folder, true)?;
                 // «план 2» и т. д.: существующую заметку не перезаписываем никогда.
                 let note = self.vault.create_note(&folder, &title).map_err(|e| e.to_string())?;
                 self.vault.write(&note, &s("text")).map_err(|e| e.to_string())?;
@@ -138,6 +141,7 @@ impl Server<'_> {
                 if let Some(dir) = self.vault.resolve(&note).map_err(|e| e.to_string())?.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
                 }
+                let note = self.check(&note, false)?;
                 self.vault.append_task(&note, &title, date.as_deref(), time.as_deref(), None).map_err(|e| e.to_string())?;
                 Ok(format!("задача добавлена в {note}"))
             }
@@ -145,29 +149,27 @@ impl Server<'_> {
         }
     }
 
-    /// Путь от корня. Наружу нельзя (`..`, абсолютный, ссылка наружу), скрытые и закрытые папки — тоже;
-    /// файл — только `.md`. Возвращает чистый путь через `/`.
+    /// Путь от корня. Наружу нельзя (`..`, абсолютный, ссылка наружу — и для папок, которых ещё нет),
+    /// скрытые и закрытые папки — тоже; файл — только `.md`. Правила видимости проверяем и по
+    /// запрошенному пути, и по настоящему: ссылка `public → private` или `PRIVATE` на томе без учёта
+    /// регистра закрытую папку не открывают (#26, #27). Возвращает чистый путь через `/`.
     pub fn check(&self, path: &str, directory: bool) -> Result<String, String> {
         let clean = path.replace('\\', "/").trim_matches(|c| c == '/' || c == ' ').to_string();
-        let full = self.vault.resolve(&clean).map_err(|_| format!("путь вне хранилища: {path}"))?;
         if Path::new(&clean).is_absolute() || clean.contains(':') {
             return Err(format!("путь вне хранилища: {path}"));
         }
-        // Ссылка внутри хранилища может вести наружу — проверяем и настоящий путь.
-        if let (Ok(real), Ok(root)) = (full.canonicalize(), self.vault.root().canonicalize()) {
-            if !real.starts_with(&root) {
-                return Err(format!("путь вне хранилища: {path}"));
+        let real = self.vault.real_relative(&clean).map_err(|_| format!("путь вне хранилища: {path}"))?;
+        for p in [clean.as_str(), real.as_str()] {
+            if p.split('/').any(|c| c.starts_with('.')) {
+                return Err(format!("скрытый путь: {path}"));
             }
-        }
-        if clean.split('/').any(|p| p.starts_with('.')) {
-            return Err(format!("скрытый путь: {path}"));
-        }
-        let first = clean.split('/').next().unwrap_or("");
-        if self.hidden.contains(first) && (clean.contains('/') || directory) {
-            return Err(format!("папка закрыта для нейронок: {first}"));
-        }
-        if !directory && !clean.to_lowercase().ends_with(".md") {
-            return Err(format!("нужен путь к .md: {path}"));
+            let first = compare_key(p.split('/').next().unwrap_or(""));
+            if (p.contains('/') || directory) && self.hidden.iter().any(|h| compare_key(h) == first) {
+                return Err(format!("папка закрыта для нейронок: {}", p.split('/').next().unwrap_or("")));
+            }
+            if !directory && !p.to_lowercase().ends_with(".md") {
+                return Err(format!("нужен путь к .md: {path}"));
+            }
         }
         Ok(clean)
     }

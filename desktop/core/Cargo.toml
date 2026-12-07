@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 unicode-normalization = "0.1"
-git2 = { version = "0.20", default-features = false, features = ["https"] }
+git2 = { version = "0.21", default-features = false, features = ["https"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 sha2 = "0.10"
 getrandom = "0.2"
@@ -22,4 +22,4 @@ tempfile = "3"
 # macOS: OpenSSL для git вшит в приложение. Иначе бинарник ищет libssl из Homebrew раннера и падает у людей
 # («Library not loaded: /opt/homebrew/*/libssl», 1.1.1-beta).
 [target.'cfg(target_os = "macos")'.dependencies]
-git2 = { version = "0.20", default-features = false, features = ["https", "vendored-openssl"] }
+git2 = { version = "0.21", default-features = false, features = ["https", "vendored-openssl"] }

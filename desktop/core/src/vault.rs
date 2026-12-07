@@ -117,6 +117,9 @@ impl Vault {
                     continue;
                 }
             }
+            if is_link(&item) && !self.link_allowed(&item.path(), dir) {
+                continue;
+            }
             let Ok(meta) = item.metadata() else { continue };
             if meta.is_dir() {
                 folders.push(self.folder(&item.path(), &path));
@@ -147,17 +150,64 @@ impl Vault {
         Folder { path: rel.to_string(), name, folders, notes, files, note_count, unreadable }
     }
 
-    /// Абсолютный путь внутри хранилища. `..` и абсолютные пути не пускаем.
+    /// Абсолютный путь внутри хранилища. Наружу не пускаем ни по имени (`..`, абсолютный путь, диск,
+    /// UNC, поток NTFS `имя:поток`), ни на деле: если звено пути уже есть на диске и это ссылка
+    /// (symlink, junction, любая точка повторной обработки), она должна вести внутрь хранилища.
+    /// Для нового файла проверяется самый глубокий существующий родитель (#26, #28, #29).
     pub fn resolve(&self, rel: &str) -> Result<PathBuf, VaultError> {
-        let mut out = self.root.clone();
+        self.locate(rel).map(|(path, _)| path)
+    }
+
+    /// Куда на деле ведёт `rel` после всех ссылок: путь от корня через `/`, с регистром как на диске
+    /// для существующих звеньев. По нему MCP проверяет закрытые папки (#27).
+    pub fn real_relative(&self, rel: &str) -> Result<String, VaultError> {
+        self.locate(rel).map(|(_, real)| real)
+    }
+
+    fn locate(&self, rel: &str) -> Result<(PathBuf, String), VaultError> {
+        let mut parts = Vec::new();
         for part in Path::new(rel).components() {
             match part {
-                Component::Normal(p) => out.push(p),
+                Component::Normal(p) => {
+                    // `заметка.md:поток` — альтернативный поток NTFS, а `C:x` — путь от текущей папки диска.
+                    if cfg!(windows) && p.to_string_lossy().contains(':') {
+                        return Err(VaultError::OutsideVault);
+                    }
+                    parts.push(p);
+                }
                 Component::CurDir => {}
                 _ => return Err(VaultError::OutsideVault),
             }
         }
-        Ok(out)
+        let root = fs::canonicalize(&self.root)?;
+        // Самое глубокое звено, которое уже есть на диске. Ссылка считается и битая: по ней запись ушла бы
+        // туда, куда она указывает, поэтому проверяем её цель, а не «файла нет».
+        let mut existing = self.root.clone();
+        let mut depth = 0;
+        for p in &parts {
+            let next = existing.join(p);
+            if fs::symlink_metadata(&next).is_err() {
+                break;
+            }
+            existing = next;
+            depth += 1;
+        }
+        let real = fs::canonicalize(&existing).map_err(|_| VaultError::OutsideVault)?;
+        let inside = real.strip_prefix(&root).map_err(|_| VaultError::OutsideVault)?;
+        let mut real_rel: Vec<String> = inside.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        real_rel.extend(parts[depth..].iter().map(|p| p.to_string_lossy().into_owned()));
+        let path = parts.iter().fold(self.root.clone(), |acc, p| acc.join(p));
+        Ok((path, real_rel.join("/")))
+    }
+
+    /// Ссылка из хранилища: показываем, только если она ведёт внутрь и не на папку выше себя
+    /// (иначе дерево уходило бы наружу или в бесконечный круг).
+    fn link_allowed(&self, link: &Path, dir: &Path) -> bool {
+        let (Ok(root), Ok(target)) = (fs::canonicalize(&self.root), fs::canonicalize(link)) else { return false };
+        if !target.starts_with(&root) {
+            return false;
+        }
+        !(target.is_dir() && fs::canonicalize(dir).is_ok_and(|here| here.starts_with(&target)))
     }
 
     /// Текст заметки. Концы строк — как в файле.
@@ -181,7 +231,11 @@ impl Vault {
         let lf = text.replace("\r\n", "\n");
         let body = if crlf { lf.replace('\n', "\r\n") } else { lf };
         if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
+            if !dir.exists() {
+                fs::create_dir_all(dir)?;
+                // Папки только что появились — ещё раз убеждаемся, что пишем внутрь хранилища.
+                self.resolve(rel)?;
+            }
         }
         let tmp = path.with_extension("md.tmp-notes");
         fs::write(&tmp, body)?;
@@ -383,6 +437,21 @@ impl Vault {
             self.collect_tasks(child, out);
         }
     }
+}
+
+fn is_link(entry: &fs::DirEntry) -> bool {
+    if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if fs::symlink_metadata(entry.path()).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0) {
+            return true;
+        }
+    }
+    false
 }
 
 fn parent_of(rel: &str) -> &str {

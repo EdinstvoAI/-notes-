@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use git2::build::CheckoutBuilder;
-use git2::{Cred, FetchOptions, IndexAddOption, IndexEntry, PushOptions, RemoteCallbacks, Repository, RepositoryInitOptions, Signature, Status, StatusOptions};
+use git2::{Cred, CredentialType, FetchOptions, IndexAddOption, IndexEntry, PushOptions, RemoteCallbacks, RemoteRedirect, Repository, RepositoryInitOptions, Signature, Status, StatusOptions};
 use serde::Serialize;
 
 pub const BRANCH: &str = "main";
@@ -89,7 +89,7 @@ impl History {
                 } else {
                     return None;
                 };
-                Some(Change { path: e.path()?.to_string(), kind })
+                Some(Change { path: e.path().ok()?.to_string(), kind })
             })
             .collect();
         out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -149,13 +149,44 @@ pub enum Pull {
 }
 
 /// Токен GitHub уходит паролем по HTTPS и живёт только на время вызова: в URL репозитория его не
-/// пишем, иначе он оказался бы в `.git/config` внутри хранилища.
+/// пишем, иначе он оказался бы в `.git/config` внутри хранилища. Отдаём его только GitHub по HTTPS:
+/// адрес remote берётся из `.git/config` выбранной папки, и чужой сервер не должен получить токен (#25).
 fn callbacks(token: Option<&str>) -> RemoteCallbacks<'_> {
     let mut cb = RemoteCallbacks::new();
     if let Some(token) = token {
-        cb.credentials(move |_, _, _| Cred::userpass_plaintext("x-access-token", token));
+        cb.credentials(move |url, _, allowed| {
+            if !is_github_https(url) {
+                return Err(git2::Error::from_str(UNTRUSTED));
+            }
+            if !allowed.contains(CredentialType::USER_PASS_PLAINTEXT) {
+                return Err(git2::Error::from_str("GitHub просит другой способ входа"));
+            }
+            Cred::userpass_plaintext("x-access-token", token)
+        });
     }
     cb
+}
+
+const UNTRUSTED: &str = "адрес синхронизации не GitHub по https — токен не отправлен";
+
+/// `https://github.com/владелец/репозиторий` — без логина в адресе, без другого порта и хоста.
+pub fn is_github_https(url: &str) -> bool {
+    let Some(rest) = url.get(..8).filter(|s| s.eq_ignore_ascii_case("https://")).map(|_| &url[8..]) else { return false };
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = authority.to_ascii_lowercase();
+    (host == "github.com" || host == "github.com:443") && !path.trim_matches('/').is_empty()
+}
+
+/// Перед передачей с токеном: настоящие адреса fetch и push (после `insteadOf`/`pushInsteadOf`) —
+/// только GitHub по HTTPS. Иначе не отправляем ни токен, ни заметки.
+fn trusted(remote: &git2::Remote) -> Result<(), git2::Error> {
+    let url = remote.url().map_err(|_| git2::Error::from_str(UNTRUSTED))?;
+    let push = remote.pushurl().map_err(|_| git2::Error::from_str(UNTRUSTED))?;
+    if is_github_https(url) && push.is_none_or(is_github_https) {
+        Ok(())
+    } else {
+        Err(git2::Error::from_str(UNTRUSTED))
+    }
 }
 
 impl History {
@@ -168,7 +199,7 @@ impl History {
     }
 
     pub fn remote_url(&self) -> Option<String> {
-        self.repo.find_remote("origin").ok()?.url().map(str::to_string)
+        self.repo.find_remote("origin").ok()?.url().ok().map(str::to_string)
     }
 
     /// Есть ли коммиты, которых нет на сервере.
@@ -182,8 +213,13 @@ impl History {
 
     pub fn push(&self, token: Option<&str>) -> Result<(), git2::Error> {
         let mut remote = self.repo.find_remote("origin")?;
+        if token.is_some() {
+            trusted(&remote)?;
+        }
         let mut options = PushOptions::new();
         options.remote_callbacks(callbacks(token));
+        // Перенаправление могло бы увести передачу на другой сервер — не идём за ним.
+        options.follow_redirects(RemoteRedirect::None);
         let spec = format!("refs/heads/{BRANCH}:refs/heads/{BRANCH}");
         remote.push(&[spec.as_str()], Some(&mut options))?;
         // Копия ветки сервера — как после `git push`: по ней видно, что отправлено.
@@ -195,8 +231,12 @@ impl History {
 
     pub fn fetch(&self, token: Option<&str>) -> Result<(), git2::Error> {
         let mut remote = self.repo.find_remote("origin")?;
+        if token.is_some() {
+            trusted(&remote)?;
+        }
         let mut options = FetchOptions::new();
         options.remote_callbacks(callbacks(token));
+        options.follow_redirects(RemoteRedirect::None);
         remote.fetch(&[format!("refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}")], Some(&mut options), None)
     }
 
@@ -439,18 +479,34 @@ impl History {
 
     /// Вернуть один файл как в версии; остальное не трогаем. Не было тогда — файл уходит.
     pub fn restore_file(&self, path: &str, id: &str) -> Result<(), git2::Error> {
+        let root = self.repo.workdir().ok_or_else(|| git2::Error::from_str("bare repository"))?;
+        let vault = crate::Vault::open(root).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+        let file = vault.resolve(path).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+        // В Git-дереве пути всегда относительные с `/`; `.git` и корень хранилища не трогаем.
+        let clean = path.replace('\\', "/");
+        if clean.is_empty() || clean.split('/').any(|p| p == ".git") || file == root {
+            return Err(git2::Error::from_str("path is outside the vault"));
+        }
         self.commit_all("перед откатом")?;
-        let file = self.repo.workdir().unwrap().join(path);
-        match self.file_at(path, id)? {
+        // Повторно проверяем путь после коммита перед записью/удалением.
+        let file = vault.resolve(&clean).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+        match self.file_at(&clean, id)? {
             Some(bytes) => {
                 if let Some(dir) = file.parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+                    if !dir.exists() {
+                        std::fs::create_dir_all(dir).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+                        vault.resolve(&clean).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+                    }
                 }
                 std::fs::write(&file, bytes).map_err(|e| git2::Error::from_str(&e.to_string()))?;
             }
-            None => { let _ = std::fs::remove_file(&file); }
+            None => {
+                if std::fs::symlink_metadata(&file).is_ok() {
+                    let _ = std::fs::remove_file(&file);
+                }
+            }
         }
-        let name = Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = Path::new(&clean).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         self.commit_all(&format!("возвращено: {name}"))?;
         Ok(())
     }

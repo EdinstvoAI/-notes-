@@ -12,7 +12,7 @@ fn prepare_commits_and_messages() {
     assert_eq!(h.commit_count(), 1, "initial commit");
     assert!(dir.path().join(".gitignore").exists());
     let repo = git2::Repository::open(dir.path()).unwrap();
-    assert_eq!(repo.head().unwrap().shorthand(), Some("main"));
+    assert_eq!(repo.head().unwrap().shorthand().ok(), Some("main"));
     let config = repo.config().unwrap().snapshot().unwrap();
     assert_eq!(config.get_str("user.name").unwrap(), "notes");
     assert!(!config.get_bool("core.autocrlf").unwrap());
@@ -87,4 +87,73 @@ fn push_pull_and_conflict_copy() {
     assert_eq!(fs::read_to_string(b.path().join("план (конфликт 2026-11-02).md")).unwrap(), "версия A\n", "theirs kept next to it");
     assert!(b.path().join("новая.md").exists());
     assert!(hb.changes().unwrap().is_empty(), "working tree matches the merge commit");
+}
+
+#[test]
+fn github_url_validation() {
+    assert!(git::is_github_https("https://github.com/user/notes.git"));
+    assert!(git::is_github_https("https://GITHUB.COM:443/user/notes"));
+    for bad in [
+        "http://github.com/user/notes.git",
+        "https://evil.com/user/notes.git",
+        "https://github.com.evil.com/user/notes.git",
+        "https://user@github.com/user/notes.git",
+        "https://github.com:8443/user/notes.git",
+        "https://github.com/",
+        "ssh://git@github.com/user/notes.git",
+        "file:///tmp/repo",
+    ] {
+        assert!(!git::is_github_https(bad), "must reject {bad}");
+    }
+}
+
+/// #25: токен GitHub не уходит на посторонний HTTP-сервер, в pushurl или через url.*.insteadOf.
+#[test]
+fn token_never_sent_to_untrusted_remote() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let received = Arc::new(Mutex::new(Vec::<String>::new()));
+    let got = received.clone();
+    let _server = std::thread::spawn(move || {
+        while let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            got.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).into_owned());
+            let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a.md"), "text\n").unwrap();
+    let (h, _) = History::prepare(dir.path()).unwrap();
+    let fake_token = "AUDIT_FAKE_TOKEN_NOT_A_SECRET";
+
+    // 1. Прямой HTTP remote
+    h.set_remote(&format!("http://{addr}/repo.git")).unwrap();
+    assert!(h.fetch(Some(fake_token)).is_err());
+    assert!(h.push(Some(fake_token)).is_err());
+
+    // 2. Валидный fetch URL, но посторонний pushurl
+    h.set_remote("https://github.com/user/notes.git").unwrap();
+    {
+        let repo = git2::Repository::open(dir.path()).unwrap();
+        repo.remote_set_pushurl("origin", Some(&format!("http://{addr}/push.git"))).unwrap();
+    }
+    assert!(h.fetch(Some(fake_token)).is_err());
+    assert!(h.push(Some(fake_token)).is_err());
+
+    // 3. Git URL rewrite (insteadOf) подменяет github.com на локальный HTTP
+    {
+        let repo = git2::Repository::open(dir.path()).unwrap();
+        repo.remote_set_pushurl("origin", None).unwrap();
+        repo.config().unwrap().set_str(&format!("url.http://{addr}/.insteadOf"), "https://github.com/").unwrap();
+    }
+    assert!(h.fetch(Some(fake_token)).is_err());
+    assert!(h.push(Some(fake_token)).is_err());
+
+    assert!(received.lock().unwrap().is_empty(), "server must not even receive a request with token: {:?}", received.lock().unwrap());
 }

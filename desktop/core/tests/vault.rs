@@ -175,3 +175,42 @@ fn rename_and_delete_task() {
     v.delete_task("Входящие.md", 0, "- [ ] новое !! 📅 2026-11-02 10:00").unwrap();
     assert_eq!(fs::read_to_string(d.path().join("Входящие.md")).unwrap(), "- [ ] второе\n");
 }
+
+fn make_dir_link(target: &std::path::Path, link: &std::path::Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+    }
+}
+
+/// #28: ссылки (symlink на Unix, junction на Windows) не дают читать и писать вне корня хранилища.
+#[test]
+fn link_outside_vault_rejected() {
+    let (d, v) = vault();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("probe.md"), "OUTSIDE_SECRET").unwrap();
+    make_dir_link(outside.path(), &d.path().join("alias"));
+
+    assert!(matches!(v.read("alias/probe.md"), Err(VaultError::OutsideVault)));
+    assert!(matches!(v.write("alias/written.md", "AUDIT_DUMMY_WRITE"), Err(VaultError::OutsideVault)));
+    assert!(matches!(v.write("alias/newdir/written.md", "AUDIT_DUMMY_WRITE"), Err(VaultError::OutsideVault)));
+    assert!(matches!(v.create_note("alias", "audit"), Err(VaultError::OutsideVault)));
+    assert!(!outside.path().join("written.md").exists());
+    assert!(!outside.path().join("newdir").exists());
+
+    // Дерево и поиск не заходят в внешние ссылки.
+    let tree = v.tree();
+    assert!(!tree.folders.iter().any(|f| f.name == "alias"));
+    assert!(v.search("OUTSIDE_SECRET", 10).is_empty());
+
+    // Внутренние обычные пути по-прежнему работают.
+    assert!(v.read("Входящие.md").is_ok());
+}

@@ -72,3 +72,57 @@ fn restore_file_keeps_crlf() {
     h.restore_file("w.md", &id).unwrap();
     assert_eq!(fs::read(d.path().join("w.md")).unwrap(), b"a\r\nb\r\n");
 }
+
+fn make_dir_link(target: &std::path::Path, link: &std::path::Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+    }
+}
+
+/// #29: restore_file не удаляет и не пишет файлы вне хранилища через `..`, абсолютные пути и ссылки.
+#[test]
+fn restore_file_cannot_escape_vault() {
+    let parent = tempfile::tempdir().unwrap();
+    let repo_dir = parent.path().join("history");
+    let outside_dir = parent.path().join("outside");
+    fs::create_dir_all(&repo_dir).unwrap();
+    fs::create_dir_all(&outside_dir).unwrap();
+    let probe = parent.path().join("delete-probe.md");
+    fs::write(&probe, "keep me").unwrap();
+    let outside_file = outside_dir.join("probe.md");
+    fs::write(&outside_file, "keep outside").unwrap();
+
+    let (h, _) = History::prepare(&repo_dir).unwrap();
+    fs::write(repo_dir.join("note.md"), "v1").unwrap();
+    h.commit_all("v1").unwrap();
+    let id = h.history(1).unwrap()[0].id.clone();
+
+    make_dir_link(&outside_dir, &repo_dir.join("alias"));
+
+    assert!(h.restore_file("../delete-probe.md", &id).is_err());
+    assert!(probe.exists(), "external file must not be deleted");
+
+    assert!(h.restore_file(&probe.to_string_lossy(), &id).is_err());
+    assert!(probe.exists());
+
+    assert!(h.restore_file("alias/probe.md", &id).is_err());
+    assert!(outside_file.exists(), "file via external link must not be deleted");
+
+    assert!(h.restore_file(".git/config", &id).is_err());
+    assert!(repo_dir.join(".git/config").exists());
+
+    // Нормальное восстановление отсутствовавшего файла внутри хранилища работает.
+    fs::write(repo_dir.join("later.md"), "v2").unwrap();
+    h.commit_all("v2").unwrap();
+    h.restore_file("later.md", &id).unwrap();
+    assert!(!repo_dir.join("later.md").exists());
+}
