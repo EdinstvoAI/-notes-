@@ -938,6 +938,15 @@ pub fn run() {
             platform::settings::migrate(app.handle()).map_err(std::io::Error::other)?;
             if let Some(window) = app.get_webview_window("main") {
                 platform::window::apply_glass(&window);
+                // Закрытие главного окна крестиком прячет его, а не уничтожает: приложение продолжает
+                // жить в трее/Dock, и повторное открытие возвращает то же окно с живой навигацией (#35).
+                let main_win = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = main_win.hide();
+                    }
+                });
                 // Отладка: `NOTES_SIZE=783x686` — окно ровно как у Swift-эталона, для снимков рядом.
                 #[cfg(debug_assertions)]
                 if let Some((w, h)) = std::env::var("NOTES_SIZE").ok().and_then(|s| { let (w, h) = s.split_once('x')?; Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)) }) {
@@ -979,6 +988,14 @@ pub fn run() {
             video_list, video_add, video_get, video_rename_speaker, video_delete, video_save_note, video_srt,
             video_mark, video_folder, video_search, autostart, set_autostart, set_hotkey, speakers_installed, speakers_download, selftest_install_speakers
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running <notes>");
+        .build(tauri::generate_context!())
+        .expect("error while building <notes>")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
+                show_main(app.clone());
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }

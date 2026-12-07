@@ -25,6 +25,8 @@ const SKILLS = [
     text: "Я даю сырой текст или расшифровку встречи. Выдели решения, открытые вопросы и задачи с ответственными и сроками. Сохрани конспект новой заметкой (create_note) в папку «Работа», задачи — через add_task в эту же заметку." },
   { name: "notes-links", title: "поиск связей", about: "находит заметки на ту же тему и предлагает связи",
     text: "Возьми заметку, которую я назову (read_note). Найди через search_notes заметки на ту же тему по ключевым словам. Перечисли связанные с путями и одной строкой — чем они связаны. Сами заметки не меняй." },
+  { name: "notes-widgets", title: "графики и виджеты", about: "вставляет HTML-графики, карточки показателей и таблицы в заметку",
+    text: "Строй графики, карточки показателей и таблицы прямо в Markdown-заметках с помощью блока ```html ... ``` между абзацами. Требования к формату: только безопасный HTML и встроенный CSS (допускается безопасное подмножество SVG: svg, g, rect, circle, line, path, text); без <script>, без JavaScript, без CDN, без внешних ссылок и url(). Примеры: 1) столбчатый график — flex-контейнер с подписями и полосами заданной ширины/высоты в процентах или простой <svg viewBox>; 2) карточка показателей — grid из карточек с крупным значением и подписью; 3) таблица — <table> с <thead> и <tbody>. Используй только уже доступные разрешённые инструменты MCP, не расширяй права и не переписывай соседний текст заметки. Если запись через MCP отключена (только чтение) или редактирование существующей заметки недоступно, верни готовый блок ```html ... ``` в ответе для ручной вставки. Если по данным нельзя построить график без искажения смысла, покажи таблицу и явно укажи, каких данных не хватает — не додумывай значения." },
 ];
 
 interface Info { exe: string; recent: [number, string, string][]; tokens: number }
@@ -121,10 +123,11 @@ export async function mountMcp(root: HTMLElement, sidebar: HTMLElement, host: Mc
     } else if (b.dataset.readonly !== undefined) {
       await host.setPrefs({ ...p, mcpReadOnly: !p.mcpReadOnly }); paint();
     } else if (b.dataset.clear !== undefined) {
-      await invoke("mcp_clear_log"); await load();
+      if (host.inTauri) await invoke("mcp_clear_log");
+      await load();
     } else if (b.dataset.install) {
       const s = SKILLS[Number(b.dataset.install)];
-      await invoke("mcp_install_skill", { agent, name: s.name, title: s.title, about: s.about, text: s.text }).catch(() => {});
+      if (host.inTauri) await invoke("mcp_install_skill", { agent, name: s.name, title: s.title, about: s.about, text: s.text }).catch(() => {});
       await load();
     }
   };

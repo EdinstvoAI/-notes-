@@ -119,6 +119,12 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— раздел справа ——— */
 .content { position: absolute; left: 283px; right: 17px; top: 92px; bottom: 0; overflow: hidden; }
+/* Мягкое размытие под закреплённой шапкой заметки при прокрутке (#33) */
+.content::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 64px; z-index: 1; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(var(--sheet), 0.78) 0%, rgba(var(--sheet), 0.42) 58%, rgba(var(--sheet), 0) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15); backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 45%, transparent 100%); }
 .page { position: absolute; inset: 0; overflow-y: auto; padding: 51px 0 60px; scrollbar-width: none;
   transition: opacity .45s var(--smooth), filter .45s var(--smooth); }
 .page.leaving { opacity: 0; filter: blur(12px); }
@@ -178,7 +184,34 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .note-text .h1 { font-size: calc(24px + var(--note-grow, 0px)); } .note-text .h2 { font-size: calc(20px + var(--note-grow, 0px)); }
 .note-text .h3 { font-size: calc(17px + var(--note-grow, 0px)); }
 .note-text .mark { opacity: 0.25; }
+.note-text .md-delim { display: inline-block; width: 0; overflow: hidden; opacity: 0; vertical-align: bottom; }
+.note-text .l.active-line .md-delim { display: inline; width: auto; overflow: visible; opacity: 0.35; }
+.note-text strong { font-weight: 700; }
+.note-text em { font-style: italic; }
+.note-text .md-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em;
+  padding: 1px 5px; border-radius: 5px; background: rgba(var(--fg), 0.07); }
 .note-text .todo.done { color: var(--gray); }
+
+/* ——— таблицы GFM, HTML-виджеты и схемы Mermaid (#32, #34) ——— */
+.note-text .md-block { margin: 14px 0; padding: 12px 14px; border-radius: 12px; cursor: pointer;
+  background: rgba(var(--fg), 0.03); border: 1px solid var(--line); white-space: normal; }
+.note-text .md-block:hover { border-color: rgba(var(--fg), 0.16); }
+.note-text .md-table-block { padding: 0; overflow-x: auto; }
+.note-text .md-table-block table { width: 100%; border-collapse: collapse; font-size: 0.94em; }
+.note-text .md-table-block th, .note-text .md-table-block td { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.note-text .md-table-block th { font-weight: 600; background: rgba(var(--fg), 0.035); }
+.note-text .md-table-block tr:last-child td { border-bottom: 0; }
+.note-text .md-html-sandbox { overflow-x: auto; }
+.note-text .md-mermaid-block { overflow-x: auto; display: flex; justify-content: center; }
+.note-text .mermaid-svg { max-width: 100%; height: auto; display: block; }
+.note-text .mermaid-svg .m-node { fill: rgba(var(--sheet), 0.9); stroke: rgba(var(--fg), 0.25); stroke-width: 1.2; }
+.note-text .mermaid-svg .m-label { fill: var(--ink); font: 13px "Martian", system-ui; }
+.note-text .mermaid-svg .m-edge { stroke: rgba(var(--fg), 0.45); stroke-width: 1.4; }
+.note-text .mermaid-svg .m-lifeline { stroke: rgba(var(--fg), 0.2); stroke-width: 1; stroke-dasharray: 4 4; }
+.note-text .mermaid-svg .m-arrow { fill: rgba(var(--fg), 0.55); }
+.note-text .mermaid-svg .m-edge-label { fill: var(--gray); font: 11px "Martian", system-ui; }
+.note-text .md-block-error .md-error-head { font-size: 12px; color: var(--coral); margin-bottom: 8px; }
+.note-text .md-block-error pre { margin: 0; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; opacity: 0.8; }
 
 /* ——— вкладки над листом ——— */
 .tabs { position: absolute; left: 56px; right: 100px; top: 15px; height: 36px; display: flex; gap: 6px; overflow-x: auto;

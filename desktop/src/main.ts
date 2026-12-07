@@ -148,12 +148,23 @@ function fitHeader() {
 }
 let resizeFrame = 0;
 new ResizeObserver(() => {
+  // Скрытое или свёрнутое окно даёт размер 0×0 — не сжимаем шапку и не обнуляем навигацию (#35).
+  if (!app.clientWidth || !app.clientHeight) return;
   if (resizeFrame) return;
   resizeFrame = requestAnimationFrame(() => {
     resizeFrame = 0;
+    if (!app.clientWidth || !app.clientHeight) return;
     paintSlats(); fitHeader(); refreshGlass();
   });
 }).observe(app);
+const restoreWindow = () => {
+  if (document.hidden || !app.clientWidth || !app.clientHeight) return;
+  requestAnimationFrame(() => {
+    renderNav(); paintSlats(); fitHeader(); refreshGlass();
+  });
+};
+document.addEventListener("visibilitychange", restoreWindow);
+window.addEventListener("focus", restoreWindow);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   // Системная смена темы — тоже наплывом, как ThemeCrossfade на маке (только если выбрана системная тема).
   if (!forced && prefs.theme !== "light" && prefs.theme !== "dark") {
