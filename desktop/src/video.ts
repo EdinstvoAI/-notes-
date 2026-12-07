@@ -209,7 +209,7 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
     const mark = (speaker: number) => async () => { await invoke("video_mark", { id: item.id, index: Number(line.dataset.line), speaker }); await render(); };
     showMenu(e.clientX, e.clientY, [...known.map((s) => ({ label: t.names[s] ?? `спикер ${s + 1}`, run: mark(s) })), { label: "новый спикер", run: mark(next) }]);
   });
-  sidebar.addEventListener("click", (e) => {
+  sidebar.onclick = (e) => {
     if (!root.isConnected) return;
     const el = e.target as HTMLElement;
     const vf = el.closest<HTMLElement>("[data-vfilter]");
@@ -238,7 +238,7 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
     open = b.dataset.vid || null;
     if (!open) folderFilter = null;
     void render();
-  });
+  };
   // В папку — правым кликом по строке справа, как contextMenu у VideoRow.
   root.addEventListener("contextmenu", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-vrow]");

@@ -668,7 +668,7 @@
 "sr": "iz „Lozinki“ (csv)"
 },
 "изменить": {
-"en": "edit",
+"en": "change",
 "sr": "izmeni"
 },
 "изменён": {
@@ -1966,5 +1966,229 @@
 "импортировать пароли из CSV": {"en": "import passwords from CSV", "sr": "uvezi lozinke iz CSV-a"},
 "импортировать CSV": {"en": "import CSV", "sr": "uvezi CSV"},
 "нажми «импортировать CSV» и выбери выгруженный файл": {"en": "click “import CSV” and choose the exported file", "sr": "klikni na „uvezi CSV” i izaberi izvezenu datoteku"},
-"пароли и коды хранятся на этом компьютере": {"en": "passwords and codes are stored on this computer", "sr": "lozinke i kodovi se čuvaju na ovom računaru"}
+"пароли и коды хранятся на этом компьютере": {"en": "passwords and codes are stored on this computer", "sr": "lozinke i kodovi se čuvaju na ovom računaru"},
+"как выглядит и запускается": {
+"en": "appearance and startup",
+"sr": "izgled i pokretanje"
+},
+"хранилище, история и github": {
+"en": "vault, history and github",
+"sr": "fascikla, istorija i github"
+},
+"голос в текст на этом компьютере": {
+"en": "voice to text on this computer",
+"sr": "glas u tekst na ovom računaru"
+},
+"голос в текст на этом mac": {
+"en": "voice to text on this mac",
+"sr": "glas u tekst na ovom macu"
+},
+"пинкод и windows hello": {
+"en": "pin and windows hello",
+"sr": "pin i windows hello"
+},
+"шаблоны и заметка на каждый день": {
+"en": "templates and daily note",
+"sr": "šabloni i dnevna beleška"
+},
+"открывать при входе в windows": {
+"en": "open at windows login",
+"sr": "otvori pri prijavi u windows"
+},
+"чтобы надиктовка работала сразу после входа": {
+"en": "so dictation works right after login",
+"sr": "da diktiranje radi odmah posle prijave"
+},
+"настройки хранятся на этом компьютере, в заметки не попадают": {
+"en": "settings stay on this computer and aren't saved in notes",
+"sr": "podešavanja ostaju na ovom računaru i ne idu u beleške"
+},
+"сохраняет прошлые версии заметок в папке": {
+"en": "keeps past versions of notes in the folder",
+"sr": "čuva prethodne verzije beleški u folderu"
+},
+"последняя версия": {
+"en": "last version",
+"sr": "poslednja verzija"
+},
+"если править с двух компьютеров, обе версии сохранятся": {
+"en": "if edited on two computers, both versions are kept",
+"sr": "ako menjaš na dva računara, obe verzije se čuvaju"
+},
+"если править с двух mac, обе версии сохранятся": {
+"en": "if edited on two macs, both versions are kept",
+"sr": "ako menjaš na dva maca, obe verzije se čuvaju"
+},
+"хранит копию заметок на github": {
+"en": "keeps a copy of your notes on github",
+"sr": "čuva kopiju beleški na githubu"
+},
+"войти": {
+"en": "sign in",
+"sr": "prijavi se"
+},
+"код для github": {
+"en": "github code",
+"sr": "kod za github"
+},
+"введи код на github.com/login/device, жду подтверждения…": {
+"en": "enter this code at github.com/login/device, waiting…",
+"sr": "unesi kod na github.com/login/device, čekam potvrdu…"
+},
+"скопировать и открыть": {
+"en": "copy and open",
+"sr": "kopiraj i otvori"
+},
+"включаем…": {
+"en": "turning on…",
+"sr": "uključujem…"
+},
+"менять было нечего": {
+"en": "nothing to save",
+"sr": "nema izmena za čuvanje"
+},
+"ctrl+k внутри приложения": {
+"en": "ctrl+k inside the app",
+"sr": "ctrl+k unutar aplikacije"
+},
+"⌘k внутри приложения": {
+"en": "⌘k inside the app",
+"sr": "⌘k unutar aplikacije"
+},
+"по смыслу": {
+"en": "by meaning",
+"sr": "po smislu"
+},
+"ищет по смыслу, даже если точных слов нет": {
+"en": "finds notes by meaning even without exact words",
+"sr": "nalazi beleške po smislu i bez tačnih reči"
+},
+"скачать 471 мб": {
+"en": "download 471 MB",
+"sr": "preuzmi 471 MB"
+},
+"скачана": {
+"en": "downloaded",
+"sr": "preuzeto"
+},
+"скачаны": {
+"en": "downloaded",
+"sr": "preuzeto"
+},
+"пока пусто, добавь сюда файлы .md": {
+"en": "empty for now, add .md files here",
+"sr": "za sada prazno, dodaj ovde .md fajlove"
+},
+"внутри шаблона подставятся {{дата}}, {{время}} и {{название}}": {
+"en": "{{дата}}, {{время}} and {{название}} are filled in automatically",
+"sr": "u šablonu se automatski popunjavaju {{дата}}, {{время}} i {{название}}"
+},
+"создавать при запуске в «дневник» из шаблона «день»": {
+"en": "create on launch in \"дневник\" from template \"день\"",
+"sr": "kreiraj pri pokretanju u \"дневник\" iz šablona \"день\""
+},
+"календарь в приложении": {
+"en": "in-app calendar",
+"sr": "kalendar u aplikaciji"
+},
+"показывает задачи с датой из заметок": {
+"en": "shows dated tasks from your notes",
+"sr": "prikazuje zadatke sa datumom iz beleški"
+},
+"календарь apple": {
+"en": "apple calendar",
+"sr": "apple kalendar"
+},
+"календарь windows и outlook": {
+"en": "windows calendar and outlook",
+"sr": "windows kalendar i outlook"
+},
+"выгрузить задачи с датой в файл .ics": {
+"en": "export dated tasks to an .ics file",
+"sr": "izvezi zadatke sa datumom u .ics fajl"
+},
+"сохранить .ics": {
+"en": "save .ics",
+"sr": "sačuvaj .ics"
+},
+"сохранено": {
+"en": "saved",
+"sr": "sačuvano"
+},
+"показывать задачи из этой папки": {
+"en": "show tasks from this folder",
+"sr": "prikaži zadatke iz ovog foldera"
+},
+"для календаря windows и outlook сохрани файл .ics и открой его": {
+"en": "for windows calendar or outlook, save the .ics file and open it",
+"sr": "za windows kalendar ili outlook sačuvaj .ics fajl i otvori ga"
+},
+"вставит в активное поле и оставит в буфере": {
+"en": "pastes into the active field and keeps a copy in clipboard",
+"sr": "nalepi u aktivno polje i čuva kopiju u klipbordu"
+},
+"остановит запись через это время": {
+"en": "stops recording after this time",
+"sr": "zaustavlja snimanje posle ovog vremena"
+},
+"разделяет голоса в видео и аудио, 35 мб": {
+"en": "separates voices in video and audio, 35 MB",
+"sr": "razdvaja glasove u videu i audiju, 35 MB"
+},
+"всё распознаётся на этом компьютере, без интернета": {
+"en": "everything runs on this computer, offline",
+"sr": "sve radi na ovom računaru, bez interneta"
+},
+"качаем…": {
+"en": "downloading…",
+"sr": "preuzimam…"
+},
+"защита входа в приложение": {
+"en": "app unlock protection",
+"sr": "zaštita ulaza u aplikaciju"
+},
+"лицо или палец вместо пинкода": {
+"en": "face or fingerprint instead of pin",
+"sr": "lice ili otisak umesto pina"
+},
+"не настроено в windows": {
+"en": "not set up in windows",
+"sr": "nije podešeno u windowsu"
+},
+"сначала задай пинкод": {
+"en": "set a pin first",
+"sr": "prvo postavi pin"
+},
+"после блокировки компьютера или 15 минут без дела": {
+"en": "after computer locks or 15 idle minutes",
+"sr": "posle zaključavanja računara ili 15 minuta neaktivnosti"
+},
+"пинкод закрывает вход в приложение, файлы .md не шифруются": {
+"en": "pin locks app access, .md files are not encrypted",
+"sr": "pin zaključava ulaz u aplikaciju, .md fajlovi nisu šifrovani"
+},
+"в браузере нет": {
+"en": "desktop app only",
+"sr": "samo u desktop aplikaciji"
+},
+"переезжает с мака": {
+"en": "coming from mac",
+"sr": "stiže sa maca"
+},
+"повторить": {
+"en": "retry",
+"sr": "ponovi"
+},
+"на каком языке говоришь": {
+"en": "language you speak",
+"sr": "jezik kojim govoriš"
+},
+"не выбрана": {
+"en": "not selected",
+"sr": "nije izabran"
+},
+"открывать отпечатком": {
+"en": "unlock with fingerprint",
+"sr": "otključaj otiskom prsta"
+}
 }

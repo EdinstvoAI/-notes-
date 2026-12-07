@@ -15,7 +15,7 @@ type Page = "general" | "sync" | "search" | "templates" | "calendar" | "dictatio
 const PAGES: [Page, string, string, Glyph][] = [
   ["general", "общие", "как выглядит и запускается", "settings"],
   ["sync", "синхронизация", "хранилище, история и github", "git"],
-  ["dictation", "надиктовка", "говоришь — текст появляется там, где курсор", "microphone"],
+  ["dictation", "надиктовка", os("голос в текст на этом компьютере", "голос в текст на этом mac"), "microphone"],
   ["search", "поиск", "заметки, задачи, события, видео", "search"],
   ["lock", "вход", os("пинкод и windows hello", "пинкод и touch id"), "check"],
   ["calendar", "календарь", "задачи со сроком попадают в календарь", "calendar"],
@@ -122,45 +122,45 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       case "general":
         return row("тема", "", choice("theme", prefs.theme ?? "system", [["system", "как в системе"], ["light", "светлая"], ["dark", "тёмная"]]))
           + row("язык", "", choice("uiLanguage", prefs.uiLanguage ?? "system", [["system", "как в системе"], ["ru", "Русский"], ["en", "English"], ["sr", "Srpski"]]))
-          + row(os("открывать при входе в windows", "открывать при входе в mac"), "чтобы хоткей надиктовки работал сразу",
+          + row(os("открывать при входе в windows", "открывать при входе в mac"), "чтобы надиктовка работала сразу после входа",
             host.backend.inTauri ? pending.has("autostart") || errors.has("autostart") ? availability("autostart") : toggle("autostart", autostartOn) : later())
           + row("размер текста заметок", "", choice("textSize", prefs.textSize ?? 15, [13, 15, 17, 19].map((n) => [n, String(n)])))
           + row("проверка орфографии", "подчёркивать слова с ошибками", toggle("spellcheck", prefs.spellcheck ?? true))
           + (intelligence.supported ? row("apple intelligence", intelligence.reason ?? "кратко для заметок, на этом mac", intelligence.reason ? "" : toggle("intelligence", prefs.intelligence ?? false)) : "")
           + note(os("настройки хранятся на этом компьютере, в заметки не попадают", "настройки хранятся на этом mac, в заметки не попадают"));
       case "sync": {
-        // Как SyncPage на маке: хранилище, история, github, как часто, последний коммит и отправка.
+        // Как SyncPage на маке: хранилище, история, github, как часто, последняя версия и отправка.
         const every = (m: number) => m === 1440 ? "раз в сутки" : m === 10080 ? "раз в неделю" : m % 60 === 0 ? (m === 60 ? "раз в час" : `раз в ${m / 60} ч`) : `раз в ${m} мин`;
         const date = (s: number) => { const d = new Date(s * 1000), t = d.toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" }), y = new Date(Date.now() - 864e5);
           return d.toDateString() === new Date().toDateString() ? `сегодня в ${t}` : d.toDateString() === y.toDateString() ? `вчера в ${t}` : `${d.toLocaleDateString("ru", { day: "numeric", month: "short" })} в ${t}`; };
         const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+/, "~");
         return row("папка хранилища", esc(vault ? home(vault) : "не выбрана"), pill("vault", "изменить"))
-          + row("история в git", "каждая правка остаётся в истории", git.repo ? granted("включено") : pill("git", "включить"))
+          + row("история в git", "сохраняет прошлые версии заметок в папке", git.repo ? granted("включено") : pill("git", "включить"))
           + githubRows()
           + row("сохранять версию", "", choice("commitMinutes", prefs.commitMinutes ?? 60, [15, 30, 60, 180].map((m) => [m, every(m)])))
           + row("отправлять на github", "", choice("pushMinutes", prefs.pushMinutes ?? 1440, [60, 360, 1440, 10080].map((m) => [m, every(m)])))
-          + row("последний коммит", git.last_commit ? date(git.last_commit) : "с запуска правок не было", "")
+          + row("последняя версия", git.last_commit ? date(git.last_commit) : "с запуска правок не было", "")
           + row("последняя отправка", prefs.lastSync ? date(Math.floor(prefs.lastSync / 1000)) : "ещё не отправляли", gh.signed_in ? pill("gh-sync", "отправить сейчас") : "")
-          + note(os("правки с двух компьютеров сохранятся обе", "правки с двух mac сохранятся обе"));
+          + note(os("если править с двух компьютеров, обе версии сохранятся", "если править с двух mac, обе версии сохранятся"));
       }
       case "search": {
         const status = !host.backend.inTauri ? later("в браузере нет")
           : downloading !== null ? `<span class="later">${Math.round(downloading * 100)}%</span>`
           : meaning ? granted("скачана") : pill("meaning-get", "скачать 471 мб");
-        return row("поиск", os("ctrl+k из любого места", "⌘K из любого места"), granted("работает"))
-          + row("по смыслу", "multilingual-e5-small: находит заметку, даже если слов из запроса в ней нет", status)
+        return row("поиск", os("ctrl+k внутри приложения", "⌘k внутри приложения"), granted("работает"))
+          + row("по смыслу", "ищет по смыслу, даже если точных слов нет", status)
           + note("находит заметки, задачи, события календаря, видео и слова внутри расшифровок");
       }
       case "templates":
-        return row("папка шаблонов", templateCount ? `${templateCount} ${templateCount % 10 === 1 && templateCount % 100 !== 11 ? "шаблон" : [2, 3, 4].includes(templateCount % 10) && ![12, 13, 14].includes(templateCount % 100) ? "шаблона" : "шаблонов"}` : "пока пусто, положи сюда .md", pill("templates", "открыть"))
-          + note("в шаблоне работают {{дата}}, {{время}} и {{название}}")
-          + row("заметка на каждый день", "в папке «дневник» по шаблону «день»", toggle("daily", prefs.daily ?? false));
+        return row("папка шаблонов", templateCount ? `${templateCount} ${templateCount % 10 === 1 && templateCount % 100 !== 11 ? "шаблон" : [2, 3, 4].includes(templateCount % 10) && ![12, 13, 14].includes(templateCount % 100) ? "шаблона" : "шаблонов"}` : "пока пусто, добавь сюда файлы .md", pill("templates", "открыть"))
+          + note("внутри шаблона подставятся {{дата}}, {{время}} и {{название}}")
+          + row("заметка на каждый день", "создавать при запуске в «дневник» из шаблона «день»", toggle("daily", prefs.daily ?? false));
       case "calendar":
-        return row("календарь в приложении", "задачи с 📅 из заметок: день, неделя, месяц", granted("включено"))
-          + row(isMac ? "календарь apple" : "календарь windows и outlook", isMac ? "переезжает с мака" : "файл .ics со всеми задачами со сроком", isMac ? later() : pill("ics", "сохранить .ics"))
+        return row("календарь в приложении", "показывает задачи с датой из заметок", granted("включено"))
+          + row(isMac ? "календарь apple" : "календарь windows и outlook", isMac ? "переезжает с мака" : "выгрузить задачи с датой в файл .ics", isMac ? later() : pill("ics", "сохранить .ics"))
           + `<div class="caption-line">задачи из папок</div>`
-          + folders.map((f) => row(esc(f), "задачи этой папки — в задачах и календаре", toggle(`folder:${f}`, !(prefs.excludedFolders ?? []).includes(f)))).join("")
-          + note(isMac ? "" : "системный календарь windows закрыт для приложений не из store — поэтому .ics");
+          + folders.map((f) => row(esc(f), "показывать задачи из этой папки", toggle(`folder:${f}`, !(prefs.excludedFolders ?? []).includes(f)))).join("")
+          + note(isMac ? "" : "для календаря windows и outlook сохрани файл .ics и открой его");
       case "dictation": {
         // Как DictationPage на маке: хоткей, язык, вставка, длина, модели строками, спикеры.
         const mac = (c: string) => isMac ? c.split("+").map((k) => ({ ctrl: "⌃", alt: "⌥", shift: "⇧", super: "⌘" } as Record<string, string>)[k] ?? k).join(" ") : c.split("+").join(" + ");
@@ -181,30 +181,30 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
         return row("горячая клавиша", recording ? "нажми сочетание или esc" : "надиктовка из любого приложения",
             `<kbd class="keycap${recording ? " recording" : ""}">${hotkey}</kbd>${host.backend.inTauri ? `<button class="quiet-pill" data-set="hotkey">${recording ? "отмена" : "изменить"}</button>` : ""}`)
           + row("язык речи", "на каком языке говоришь", choice("language", prefs.language ?? "ru", [["auto", "определять сам"], ["ru", "русский"], ["en", "английский"], ["uk", "украинский"], ["de", "немецкий"], ["fr", "французский"], ["es", "испанский"]]))
-          + row("вставлять в поле", "текст печатается сразу, копия остаётся в буфере", host.backend.inTauri ? toggle("paste", prefs.paste ?? false) : later())
-          + row("длина записи", "дольше — запись остановится сама", choice("maxMinutes", prefs.maxMinutes ?? 0, [0, 1, 3, 5, 10, 15, 30, 60].map((m) => [m, len(m)])))
+          + row("вставлять в поле", "вставит в активное поле и оставит в буфере", host.backend.inTauri ? toggle("paste", prefs.paste ?? false) : later())
+          + row("длина записи", "остановит запись через это время", choice("maxMinutes", prefs.maxMinutes ?? 0, [0, 1, 3, 5, 10, 15, 30, 60].map((m) => [m, len(m)])))
           + modelRow("gigaam-v3-punct", "GigaAM v3", "только русский, сразу с пунктуацией")
           + modelRow("whisper-small", "Whisper small", "99 языков")
           + modelRow("whisper-large-v3-turbo", "Whisper large-v3 turbo", "99 языков")
-          + row("спикеры в расшифровках", "кто говорит в видео и аудио, 35 мб", !host.backend.inTauri ? later("в браузере нет")
+          + row("спикеры в расшифровках", "разделяет голоса в видео и аудио, 35 мб", !host.backend.inTauri ? later("в браузере нет")
             : speakers ? granted("скачаны") : pill("speakers-get", "скачать"))
           + note(os("всё распознаётся на этом компьютере, без интернета", "всё распознаётся на этом mac, без интернета"));
       }
       case "lock":
-        if (!lock) return row("пинкод", "в окне приложения", tauri ? availability("lock") : later("в браузере нет"));
+        if (!lock) return row("пинкод", "защита входа в приложение", tauri ? availability("lock") : later("в браузере нет"));
         return row("пинкод", lock.has_pin ? "4 цифры" : "не задан", pill("pin-on", lock.has_pin ? "сменить" : "задать"))
-          + row(hello, os("лицо или палец вместо пинкода", "открывать отпечатком"), lock.hello ? granted("включено") : `<span class="later">${lock.has_pin ? os("нет windows hello", "нет touch id") : "сначала пинкод"}</span>`)
+          + row(hello, os("лицо или палец вместо пинкода", "открывать отпечатком"), lock.hello ? granted("включено") : `<span class="later">${lock.has_pin ? os("не настроено в windows", "нет touch id") : "сначала задай пинкод"}</span>`)
           + row("когда спрашивать", os("после блокировки компьютера или 15 минут без дела", "после блокировки mac или 15 минут без дела"), "")
-          + note("пинкод закрывает приложение, файлы заметок не шифруются");
+          + note("пинкод закрывает вход в приложение, файлы .md не шифруются");
     }
   }
 
   function githubRows(): string {
     if (login) {
-      return row("код для github", login.error ? esc(login.error) : "введите его на github.com/login/device — жду подтверждения…",
+      return row("код для github", login.error ? esc(login.error) : "введи код на github.com/login/device, жду подтверждения…",
         `<span class="device-code">${esc(login.code)}</span>${pill("gh-open", "скопировать и открыть")}${pill("gh-cancel", "отмена")}`);
     }
-    if (!gh.signed_in) return row("github", "войди — заметки будут и на github", pill("gh-login", "войти"));
+    if (!gh.signed_in) return row("github", "хранит копию заметок на github", pill("gh-login", "войти"));
     return row("github", "приватный репозиторий notes", granted("подключено"));
   }
 
@@ -378,13 +378,13 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       if (await host.backend.exportIcs()) { b.textContent = "сохранено"; setTimeout(() => (b.textContent = "сохранить .ics"), 1600); }
     }
   });
-  sidebar.addEventListener("click", (e) => {
+  sidebar.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-page]");
     if (!b || !root.isConnected) return;
     page = b.dataset.page as Page;
     blurIn(root);
     render();
-  });
+  };
   render();
   loadData();
 }

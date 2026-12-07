@@ -176,13 +176,13 @@ export function mountTasks(root: HTMLElement, sidebar: HTMLElement, host: TasksH
       await host.openNote(all[Number(b.dataset.open)].note);
     }
   });
-  sidebar.addEventListener("click", (e) => {
+  sidebar.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-filter]");
     if (!b || !root.isConnected) return;
     filter = b.dataset.filter as Filter;
     renderSidebar();
     renderList();
-  });
+  };
 
   void reload();
   return { focusNew: () => title.focus() };
