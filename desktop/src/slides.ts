@@ -1,6 +1,5 @@
-// Раздел «презентации» (beta) — слайды из обычных Markdown-файлов (`презентации/*.md`),
-// разделённых строкой `---` (машиночитаемый формат, открывается любым редактором).
-// Плавные анимации переходов в стиле <notes> (.blurReplace / --smooth).
+// Раздел «презентации» (beta) — папки и презентации слева, слайды в обычных Markdown-файлах (`презентации/**/*.md`).
+// Переключение «показ / markdown» + плавные анимации переходов в стиле <notes>.
 
 import type { Api, Folder, Note } from "./api";
 import { icon } from "./icons";
@@ -18,7 +17,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 const DEMO_DECK = `# <notes>
 
-локальные заметки, задачи, доски и презентации в markdown
+локальные заметки, задачи, доски и презентации
 
 ---
 
@@ -33,7 +32,7 @@ const DEMO_DECK = `# <notes>
 ## плавные переходы
 
 - переключение слайдов стрелками ← →
-- редактирование исходника прямо рядом
+- редактирование исходника рядом
 - всё в одном открытом формате`;
 
 /** Разбивает Markdown-документ на слайды по строке `---`. */
@@ -72,13 +71,23 @@ export function renderSlideHTML(slideMd: string): string {
   return out.join("");
 }
 
-function collectDecks(folder: Folder | null): Note[] {
-  if (!folder) return [];
-  const dir = folder.folders.find((f) => f.name.toLowerCase() === FOLDER);
-  return dir ? dir.notes : [];
+function findRoot(folder: Folder | null): Folder | null {
+  if (!folder) return null;
+  return folder.folders.find((f) => f.name.toLowerCase() === FOLDER) ?? null;
+}
+
+function firstNote(folder: Folder | null): Note | null {
+  if (!folder) return null;
+  if (folder.notes.length) return folder.notes[0];
+  for (const child of folder.folders) {
+    const hit = firstNote(child);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 let activePath: string | null = null;
+const expanded = new Set<string>();
 
 export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: SlidesHost) {
   let raw = DEMO_DECK;
@@ -98,14 +107,30 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     }, 500);
   };
 
+  function treeHTML(folder: Folder | null, depth = 0): string {
+    if (!folder) return "";
+    const pad = 8 + depth * 14;
+    let html = "";
+    for (const child of folder.folders) {
+      const open = expanded.has(child.path);
+      html += `<button class="row" style="padding-left:${pad}px" data-sfolder="${esc(child.path)}">${icon("folder")}<span>${esc(child.name)}</span></button>`;
+      if (open) html += treeHTML(child, depth + 1);
+    }
+    for (const n of folder.notes) {
+      html += `<button class="row${activePath === n.path ? " selected" : ""}" style="padding-left:${pad}px" data-deck="${esc(n.path)}">${icon("slides")}<span>${esc(n.title)}</span></button>`;
+    }
+    return html;
+  }
+
   function paintSidebar() {
-    const decks = collectDecks(host.tree());
+    const dir = findRoot(host.tree());
     const list = slides();
     sidebar.innerHTML = `
-      <div class="beta-head"><span>презентации</span><em class="beta-tag">beta</em></div>
-      ${decks.map((n) => `<button class="row${activePath === n.path ? " selected" : ""}" style="padding-left:8px" data-deck="${esc(n.path)}">${icon("slides")}<span>${esc(n.title)}</span></button>`).join("")}
+      ${treeHTML(dir)}
       <button class="row quiet-row" style="padding-left:8px" data-deck-act="new">${icon("plus")}<span>новая презентация</span></button>
+      <button class="row quiet-row" style="padding-left:8px" data-deck-act="new-folder">${icon("folder")}<span>новая папка</span></button>
       <hr class="pins-line" />
+      <div class="beta-head"><span>слайды</span><em class="beta-tag">beta</em></div>
       ${list.map((s, i) => {
         const label = s.split("\n")[0].replace(/^#+\s*/, "").trim() || `слайд ${i + 1}`;
         return `<button class="row${i === index ? " selected" : ""}" style="padding-left:8px" data-slide="${i}"><small class="count">${i + 1}</small><span>${esc(label)}</span></button>`;
@@ -116,15 +141,12 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     const list = slides();
     if (index >= list.length) index = list.length - 1;
     if (index < 0) index = 0;
-    host.onCrumb(activePath ? `презентации / ${title}` : "презентации · beta");
+    host.onCrumb(activePath ? `презентации / ${title}` : "презентации");
     paintSidebar();
     root.innerHTML = `
       <div class="slides-root">
         <div class="slides-head">
-          <div>
-            <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
-            <p class="slides-sub">${list.length} слайдов · markdown (разделитель ---)</p>
-          </div>
+          <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
           <div class="slides-controls">
             <div class="cal-modes">
               <button class="cal-mode${mode === "present" ? " on" : ""}" data-smode="present">показ</button>
@@ -190,18 +212,28 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     await openDeck(path);
   }
 
+  async function createDeckFolder() {
+    try { await host.backend.createFolder("", FOLDER); } catch { /* папка уже есть */ }
+    const created = await host.backend.createFolder(FOLDER, "папка");
+    expanded.add(created);
+    await host.reload();
+    paintSidebar();
+  }
+
   sidebar.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-deck],[data-deck-act],[data-slide]");
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-deck],[data-deck-act],[data-slide],[data-sfolder]");
     if (!b || !root.isConnected) return;
     if (b.dataset.deckAct === "new") void createDeck();
-    else if (b.dataset.deck) void openDeck(b.dataset.deck);
+    else if (b.dataset.deckAct === "new-folder") void createDeckFolder();
+    else if (b.dataset.sfolder) {
+      const p = b.dataset.sfolder;
+      if (expanded.has(p)) expanded.delete(p); else expanded.add(p);
+      paintSidebar();
+    } else if (b.dataset.deck) void openDeck(b.dataset.deck);
     else if (b.dataset.slide !== undefined) { index = Number(b.dataset.slide); mode = "present"; render(); }
   };
 
-  const existing = collectDecks(host.tree());
-  if (existing.length && (!activePath || !existing.some((n) => n.path === activePath))) {
-    void openDeck(existing[0].path);
-  } else {
-    render();
-  }
+  const first = firstNote(findRoot(host.tree()));
+  if (first && !activePath) void openDeck(first.path);
+  else render();
 }
