@@ -5,7 +5,7 @@ import { attachGlass, type GlassOptions } from "@edinstvo/glass";
 const selector = [
   ".topbar .group", ".sheet", ".crumb", ".search-panel", ".menu", ".cal-draft",
   ".unlock-sheet", ".pin-card", ".toast", ".board-card", ".hover-hint", ".tray",
-  ".cal-modes", ".new-task", ".outline-pill",
+  ".cal-modes", ".new-task", ".outline-pill", ".board-dock-group",
   ".pill:not(.primary-pill):not(.danger)",
 ].join(",");
 type Surface = ReturnType<typeof attachGlass>;
@@ -29,7 +29,7 @@ function paintPageColor() {
 
 function options(host: HTMLElement): GlassOptions {
   // Шапка преломляет настоящие планки, лист — цвет страницы; всплывающие поверхности находят свой фон сами.
-  const isHeader = host.matches(".topbar .group");
+  const isHeader = host.matches(".topbar .group, .board-dock-group");
   const isSheet = host.matches(".sheet, .unlock-sheet");
   const isFlat = host.matches(".crumb, .cal-modes, .new-task, .pill, .outline-pill");
   const isPin = host.matches(".pin-card");

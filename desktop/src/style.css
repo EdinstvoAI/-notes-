@@ -100,9 +100,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— лист ——— */
 .sheet { position: absolute; left: 17px; right: 17px; top: 92px; bottom: -48px; border-radius: 18px 18px 0 0;
-  background: rgba(var(--sheet), 0.2);
+  background: rgba(var(--sheet), 0.28);
   -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4);
-  box-shadow: inset 0 0 0 1px var(--edge), 0 -2px 20px rgba(0, 0, 0, 0.07); }
+  box-shadow: inset 0 1px 0 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.04), 0 -4px 18px rgba(0, 0, 0, 0.06); }
 
 .crumb { position: absolute; left: 27px; top: 107px; height: 36px; max-width: 227px; padding: 0 15px; border-radius: 18px;
   display: flex; align-items: center; background: rgba(var(--fg), 0.035); color: var(--gray); white-space: nowrap;
@@ -219,9 +219,12 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   scrollbar-width: none; z-index: 2; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
           mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 15px; border-radius: 18px;
-  background: rgba(var(--bg), 0.2); color: var(--gray); transition: background-color .25s var(--smooth), color .25s; }
-.tab.active { background: rgba(var(--bg), 0.55); color: var(--ink); }
+.tab { flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 11px 0 14px; border-radius: 17px;
+  background: rgba(var(--fg), 0.035); box-shadow: inset 0 0 0 1px rgba(var(--fg), 0.04);
+  color: var(--gray); transition: background-color .25s var(--smooth), color .25s, box-shadow .25s var(--smooth); }
+.tab:hover { background: rgba(var(--fg), 0.055); color: var(--ink); }
+.tab.active { background: linear-gradient(180deg, rgba(var(--bg), 0.92), rgba(var(--sheet), 0.92));
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); color: var(--ink); }
 .tab span { max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab-close { width: 14px; height: 14px; display: grid; place-items: center; font-size: 13px; line-height: 1; color: var(--gray);
   opacity: 0; transition: opacity .15s; letter-spacing: 0; }
@@ -322,8 +325,28 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 /* Как в Календаре Apple: компактный системный шрифт, название цветом календаря, под ним время;
    под цветом непрозрачный фон — верхний слой закрывает нижний. */
 .cal-event { position: absolute; padding: 6px 8px; border-radius: 10px; overflow: hidden; font: 400 12px/1.15 "Martian", system-ui, sans-serif;
-  color: var(--ink); background: linear-gradient(rgba(229, 77, 51, 0.12), rgba(229, 77, 51, 0.12)), rgb(var(--bg)); box-shadow: none; cursor: grab; z-index: 1;
-  display: flex; flex-direction: column; gap: 2px; transition: box-shadow .2s; }
+  color: var(--ink);
+  background:
+    repeating-linear-gradient(-45deg, rgba(229, 77, 51, 0.07) 0 6px, transparent 6px 12px),
+    linear-gradient(rgba(229, 77, 51, 0.13), rgba(229, 77, 51, 0.13)),
+    rgb(var(--bg));
+  box-shadow: inset 0 0 0 1px rgba(229, 77, 51, 0.12); cursor: grab; z-index: 1;
+  display: flex; flex-direction: column; gap: 2px; transition: box-shadow .2s, opacity .2s; }
+.cal-event.overdue {
+  background:
+    repeating-linear-gradient(-45deg, rgba(229, 77, 51, 0.04) 0 6px, transparent 6px 12px),
+    linear-gradient(rgba(229, 77, 51, 0.07), rgba(229, 77, 51, 0.07)),
+    rgb(var(--bg));
+  box-shadow: inset 0 0 0 1px rgba(229, 77, 51, 0.28);
+}
+.cal-event.overdue span { color: rgba(var(--fg), 0.72); }
+.cal-event.done {
+  background: linear-gradient(rgba(var(--fg), 0.05), rgba(var(--fg), 0.05)), rgb(var(--bg));
+  box-shadow: inset 0 0 0 1px rgba(var(--fg), 0.06);
+  opacity: .68;
+}
+.cal-event.done span { text-decoration: line-through; color: var(--gray); }
+.cal-event.done small { color: var(--gray); }
 .cal-event span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .cal-event small { font-size: 12px; color: var(--coral); white-space: nowrap; }
 .cal-event.short { flex-direction: row; align-items: center; gap: 6px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
@@ -491,9 +514,10 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   letter-spacing: -0.05em; color: rgb(var(--fg)); }
 .onboarding-head.leaving { opacity: 0; }
 .onboarding { padding-top: 0; }
-.onboarding::before { top: 54px; }
-.onboarding .unlock-sheet { left: 0; right: 0; top: 54px; border-radius: 18px 18px 0 0; background: rgba(var(--sheet), 0.2);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); box-shadow: inset 0 0 0 1px var(--edge), 0 -2px 10px rgba(0, 0, 0, 0.07); }
+.onboarding::before { top: 54px; border-radius: 18px 18px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.07), inset 0 1px 0 var(--edge); }
+.onboarding .unlock-sheet { left: 0; right: 0; top: 54px; border-radius: 18px 18px 0 0; background: rgba(var(--sheet), 0.28);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.04), 0 -4px 16px rgba(0, 0, 0, 0.07); }
 .onboarding .unlock-sheet > * { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap; }
 .onboarding .unlock-sheet h1 { top: 42px; }
 .onboarding .unlock-sheet > p { top: 83px; width: 380px; white-space: normal; font-size: 13px; line-height: 1.35; color: rgba(var(--fg), 0.3); }
@@ -776,8 +800,11 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* Календарь Apple (calendar.ts): цвет события — цвет его календаря, список календарей слева, «дать доступ». */
 .cal-event.apple { color: var(--ink);
-  background: linear-gradient(color-mix(in srgb, var(--ev) 12%, transparent), color-mix(in srgb, var(--ev) 12%, transparent)), rgb(var(--bg));
-  box-shadow: none; }
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ev) 8%, transparent) 0 6px, transparent 6px 12px),
+    linear-gradient(color-mix(in srgb, var(--ev) 13%, transparent), color-mix(in srgb, var(--ev) 13%, transparent)),
+    rgb(var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ev) 14%, transparent); }
 .cal-event.apple small { color: color-mix(in srgb, var(--ev) 75%, var(--ink)); }
 .cal-chip[style*="--ev"] { background: color-mix(in srgb, var(--ev) 20%, transparent); }
 .cal-grant { margin-top: 40px; padding: 10px 15px; border-radius: 999px; font-size: 13px; background: var(--primary); color: var(--on-primary); }
@@ -807,9 +834,8 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 @keyframes slats-out { to { opacity: 0; } }
 .slats-out { pointer-events: none; animation: slats-out .5s ease-in-out forwards; }
 
-/* У листа нижние углы прямые. Движок рисует прямоугольник, маска скругляет только верх. */
-.sheet.notes-glass, .unlock-sheet.notes-glass {
-  border-radius: 0;
+/* У листа нижние углы прямые. Обрезаем только canvas линзы, чтобы внешняя тень и скругление 18 px сверху оставались видны. */
+.sheet.notes-glass > .notes-glass-canvas, .unlock-sheet.notes-glass > .notes-glass-canvas {
   clip-path: inset(0 round 18px 18px 0 0);
 }
 
@@ -823,3 +849,76 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   .arrive, .onboarding::before, .onboarding .unlock-sheet,
   .onboarding .unlock-sheet > :not(.notes-glass-canvas) { transition: none; }
 }
+
+/* ——— доски (beta, FigJam-подход в Markdown, панель по 885:129395) ——— */
+.beta-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 8px; font-size: 11px; color: var(--gray); }
+.beta-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-style: normal;
+  font: 10px/1 "Martian", system-ui; color: var(--coral); background: rgba(229, 77, 51, 0.12); vertical-align: middle; }
+.page:has(.boards-root), .page:has(.slides-root) { overflow: hidden; padding: 0; -webkit-mask-image: none; mask-image: none; }
+.boards-root, .board-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+.board-top { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 10px 24px; }
+.board-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.board-title { font: 20px "Martian Heading"; letter-spacing: var(--track); color: var(--ink); background: none; border: 0; outline: 0; width: 260px; user-select: text; }
+.board-zoom { display: flex; align-items: center; gap: 6px; }
+.board-zoom-val { min-width: 40px; text-align: center; font-size: 11px; color: var(--gray); font-variant-numeric: tabular-nums; }
+.board-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: default;
+  background-image: radial-gradient(circle, rgba(var(--fg), 0.16) 1px, transparent 1px);
+  background-size: 24px 24px; }
+.board-stage[data-tool="hand"] { cursor: grab; }
+.board-stage[data-tool="pen"], .board-stage[data-tool="marker"], .board-stage[data-tool="eraser"] { cursor: crosshair; }
+.board-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.board-strokes { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.board-items { position: relative; }
+/* Стикеры — плоские, без стекла, как просил Макар */
+.board-item { position: absolute; padding: 14px 16px; border-radius: 14px; font-size: 13px; line-height: 1.4; color: #1d1d1f;
+  cursor: move; transition: transform .15s var(--smooth); }
+.board-item.kind-sticky { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); }
+.board-item.kind-shape { background: rgb(var(--bg)); color: var(--ink); border: 1.5px solid rgba(var(--fg), 0.18); border-radius: 16px;
+  display: flex; align-items: center; justify-content: center; text-align: center; }
+.board-item.kind-text { background: transparent; color: var(--ink); padding: 6px 8px; font: 16px/1.3 "Martian Heading"; }
+.board-item.kind-table { background: rgb(var(--bg)); color: var(--ink); border: 1px solid var(--line); padding: 0; overflow: hidden; }
+.board-item.kind-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.board-item.kind-table th, .board-item.kind-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: left; }
+.board-item.kind-table th { background: rgba(var(--fg), 0.04); font-weight: 500; }
+.board-item.kind-table tr:last-child td { border-bottom: 0; }
+.board-item.kind-table th:last-child, .board-item.kind-table td:last-child { border-right: 0; }
+.board-item.kind-comment { background: rgba(229, 77, 51, 0.1); color: var(--ink); border: 1px solid rgba(229, 77, 51, 0.25); border-radius: 14px 14px 14px 4px; }
+.board-item-text { white-space: pre-wrap; word-break: break-word; }
+.board-item-del { position: absolute; right: 6px; top: 4px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; color: rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity .15s; }
+.board-item:hover .board-item-del { opacity: 1; }
+.board-inline-edit { width: 100%; min-height: 70px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; resize: none; user-select: text; }
+
+/* Нижняя стеклянная панель доски (4 капсулы как в 885:129395, адаптировано под <notes>) */
+.board-dock { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; }
+.board-dock-group { height: 52px; padding: 4px; border-radius: 18px; display: flex; align-items: center; gap: 2px;
+  background: rgba(var(--sheet), 0.72); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); }
+.dock-btn { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--ink); opacity: 0.7;
+  transition: background-color .2s var(--smooth), color .2s var(--smooth), opacity .2s var(--smooth), transform .15s var(--smooth); }
+.dock-btn:hover { opacity: 1; background: rgba(var(--fg), 0.06); }
+.dock-btn.active { opacity: 1; background: var(--ink); color: rgb(var(--bg)); }
+.dock-btn.dock-sticky:not(.active) { color: var(--coral); opacity: 0.9; }
+
+/* ——— презентации (beta, Markdown-слайды с плавными анимациями) ——— */
+.slides-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; padding: 24px 36px 28px; gap: 18px; }
+.slides-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.slides-head h1 { font: 24px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; display: flex; align-items: center; gap: 10px; }
+.slides-sub { margin-top: 4px; font-size: 12px; color: var(--gray); }
+.slides-controls { display: flex; align-items: center; gap: 8px; }
+.slides-counter { min-width: 44px; text-align: center; font-size: 12px; color: var(--gray); font-variant-numeric: tabular-nums; }
+.slide-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
+.slide-card { width: min(100%, 780px); aspect-ratio: 16 / 9; max-height: 100%; padding: 48px 56px; border-radius: 24px;
+  background: rgb(var(--bg)); border: 1px solid var(--line); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.05);
+  display: flex; flex-direction: column; justify-content: center; gap: 14px; overflow: auto; }
+.slide-card h1 { font: 36px/1.15 "Martian Heading"; letter-spacing: var(--track); font-weight: normal; color: var(--ink); }
+.slide-card h2 { font: 26px/1.2 "Martian Heading"; letter-spacing: var(--track); font-weight: normal; color: var(--ink); }
+.slide-card h3 { font: 18px/1.25 "Martian Heading"; letter-spacing: var(--track); font-weight: normal; color: var(--coral); }
+.slide-card p { font-size: 17px; line-height: 1.5; color: var(--gray); }
+.slide-card ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.slide-card li { position: relative; padding-left: 18px; font-size: 16px; line-height: 1.45; color: var(--ink); }
+.slide-card li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--coral); }
+.slide-card code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; padding: 2px 6px; border-radius: 6px; background: rgba(var(--fg), 0.06); }
+.slide-editor { flex: 1; min-height: 0; width: 100%; padding: 20px 24px; border-radius: 18px; border: 1px solid var(--line);
+  background: rgba(var(--fg), 0.025); color: var(--ink); font: 14px/1.6 ui-monospace, Consolas, monospace;
+  outline: 0; resize: none; user-select: text; }

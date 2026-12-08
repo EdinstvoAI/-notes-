@@ -130,7 +130,7 @@ def run_tour(args: argparse.Namespace) -> int:
             if not args.skip_onboarding:
                 # --- ЧАСТЬ 1: Онбординг 560x440 ---
                 ctx_onb, page = make_context(560, 440)
-                page.goto(f"{url_base}/?theme={args.theme}&onboarding=1", wait_until="networkidle")
+                page.goto(f"{url_base}/?theme={args.theme}&onboarding=1", wait_until="domcontentloaded")
                 page.wait_for_timeout(1200)
                 snap(page, "01-onboarding-loading", settle_ms=0)
                 page.wait_for_selector('.unlock-sheet[data-step="welcome"]', timeout=10000)
@@ -172,7 +172,7 @@ def run_tour(args: argparse.Namespace) -> int:
 
             # --- ЧАСТЬ 2: Главное окно 1200x760 по всем разделам ---
             ctx_app, page = make_context(1200, 760)
-            page.goto(f"{url_base}/?theme={args.theme}", wait_until="networkidle")
+            page.goto(f"{url_base}/?theme={args.theme}", wait_until="domcontentloaded")
             page.wait_for_selector("#app.arrived", timeout=10000)
             snap(page, "11-notes-overview", settle_ms=900)
 
@@ -220,6 +220,16 @@ def run_tour(args: argparse.Namespace) -> int:
             page.click('[data-section="video"]')
             page.wait_for_selector(".video, .placeholder", timeout=5000)
             snap(page, "18-video", settle_ms=700)
+
+            # Доски (beta)
+            page.click('[data-section="boards"]')
+            page.wait_for_selector(".board-root", timeout=5000)
+            snap(page, "18b-boards", settle_ms=700)
+
+            # Презентации (beta)
+            page.click('[data-section="slides"]')
+            page.wait_for_selector(".slides-root", timeout=5000)
+            snap(page, "18c-slides", settle_ms=700)
 
             # Пароли (сейф)
             page.click('[data-section="safe"]')

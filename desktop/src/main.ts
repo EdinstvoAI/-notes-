@@ -21,10 +21,12 @@ import { addFiles, mountVideo, selectVideo } from "./video";
 import { mountSync } from "./sync";
 import { mountMcp } from "./mcp";
 import { mountSafe } from "./safe";
+import { mountBoards } from "./boards";
+import { mountSlides } from "./slides";
 import { languageFor, setLanguage } from "./i18n";
 import type { Prefs } from "./api";
 
-type Section = "notes" | "tasks" | "calendar" | "video" | "safe" | "sync" | "mcp" | "settings";
+type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "safe" | "sync" | "mcp" | "settings";
 type Selection = { kind: "folder"; path: string } | { kind: "note"; path: string } | { kind: "file"; path: string };
 
 const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
@@ -32,6 +34,8 @@ const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
   { id: "tasks", title: "задачи", glyph: "taskDone" },
   { id: "calendar", title: "календарь", glyph: "calendar" },
   { id: "video", title: "видео", glyph: "video" },
+  { id: "boards", title: "доски", glyph: "board" },
+  { id: "slides", title: "презентации", glyph: "slides" },
   { id: "safe", title: "пароли", glyph: "key" },
   // Синхронизация — своим разделом, статус в шапке не кликается (мак, 03.11.2026).
   { id: "sync", title: "синхронизация", glyph: "git" },
@@ -389,6 +393,8 @@ function contentHTML(): string {
     case "tasks": return `<div class="tasks-root"></div>`;
     case "calendar": return `<div class="cal-root"></div>`;
     case "video": return `<div class="video-root"></div>`;
+    case "boards": return `<div class="boards-root"></div>`;
+    case "slides": return `<div class="slides-root"></div>`;
     case "safe": return `<div class="safe-root"></div>`;
     case "sync": return `<div class="sync-root"></div>`;
     case "mcp": return `<div class="mcp-root"></div>`;
@@ -432,6 +438,10 @@ function mountSection() {
   const tasks = page.querySelector<HTMLElement>(".tasks-root");
   const video = page.querySelector<HTMLElement>(".video-root");
   if (video) void mountVideo(video, sidebar, { openNote, reload, onCrumb: (t) => (crumb.textContent = t), inTauri: backend.inTauri });
+  const boards = page.querySelector<HTMLElement>(".boards-root");
+  if (boards) mountBoards(boards, sidebar, { backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t) });
+  const slides = page.querySelector<HTMLElement>(".slides-root");
+  if (slides) mountSlides(slides, sidebar, { backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t) });
   const sync = page.querySelector<HTMLElement>(".sync-root");
   if (sync) void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
     pushNow: async () => { syncError = null; await syncWithGithub(); void refreshSync(); },

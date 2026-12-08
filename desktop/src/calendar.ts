@@ -133,14 +133,20 @@ export function mountCalendar(root: HTMLElement, sidebar: HTMLElement, host: Cal
       const timed = tasks.filter((t) => t.date === key && t.time);
       const placed = lanes(timed);
       const colW = Math.max(60, (root.clientWidth - 24 - 15 - 52) / list.length);
+      const nowDate = new Date();
+      const nowKey = iso(nowDate);
+      const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
       const events = timed.map((t) => {
         const lane = placed.get(t)!;
         const box = laneBox(lane, colW);
-        const top = (toMin(t.time!) / 60) * HOUR;
+        const startMin = toMin(t.time!);
+        const endMin = Math.min(startMin + (t.minutes ?? 60), 1439);
+        const top = (startMin / 60) * HOUR;
         const height = Math.max(HOUR / 4 - 2, ((t.minutes ?? 60) / 60) * HOUR - 2);
-        const end = hhmm(Math.min(toMin(t.time!) + (t.minutes ?? 60), 1439));
+        const end = hhmm(endMin);
         const short = height < 36;
-        return `<div class="cal-event${(t as Row).ev?.color ? " apple" : ""}${t.done ? " done" : ""}${t.urgent ? " urgent" : ""}${short ? " short" : ""}" data-task="${tasks.indexOf(t)}"
+        const overdue = !t.done && (key < nowKey || (key === nowKey && endMin < nowMin));
+        return `<div class="cal-event${(t as Row).ev?.color ? " apple" : ""}${t.done ? " done" : ""}${overdue ? " overdue" : ""}${t.urgent ? " urgent" : ""}${short ? " short" : ""}" data-task="${tasks.indexOf(t)}"
           style="${(t as Row).ev ? `--ev:${(t as Row).ev!.color};` : ""}top:${top}px;height:${height}px;left:${box.left}px;width:${box.width}px;z-index:${1 + toMin(t.time!) + lane.level / 10}${lane.level ? ";box-shadow:inset 3px 0 0 var(--coral),0 1px 3px rgba(0,0,0,.25)" : ""}"
           title="${esc(t.title)}&#10;${t.time} – ${end}">
           <span>${esc(t.title)}</span><small>${t.time}${short ? "" : "–" + end}</small><i class="cal-resize"></i></div>`;
