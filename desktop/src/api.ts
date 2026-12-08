@@ -199,7 +199,8 @@ const demoDate = (date: string | null, time: string | null, minutes: number | nu
 let demoPins: string[] = [];
 const demoTrash: Record<string, string> = {};
 const demoGithub = { signed: false, synced: 0 };
-const demoGit = { repo: true, last_commit: Math.floor(Date.now() / 1000) - 12 * 60 as number | null, commits: 42, pending: 0 };
+const demoOnboarding = typeof location !== "undefined" && new URLSearchParams(location.search).get("onboarding") === "1";
+const demoGit = { repo: !demoOnboarding, last_commit: Math.floor(Date.now() / 1000) - 12 * 60 as number | null, commits: 42, pending: 0 };
 const demoFree = (want: (n: number) => string, taken: (p: string) => boolean) => {
   let n = 1;
   while (taken(want(n))) n++;

@@ -63,6 +63,12 @@ export async function mountSafe(root: HTMLElement, sidebar: HTMLElement, host: S
   const touch = () => (st.lastUse = Date.now());
 
   async function load() {
+    if (!host.inTauri) {
+      state = { exists: false, remembered: false, unlocked: false, hello: false };
+      st.items = [];
+      paint();
+      return;
+    }
     state = await invoke<State>("safe_state");
     st.items = state.unlocked ? await invoke<Item[]>("safe_items") : [];
     if (state.unlocked) await codes();

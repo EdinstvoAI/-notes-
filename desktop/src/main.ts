@@ -971,9 +971,11 @@ export const shell = { get backend() { return backend; }, get state() { return s
       if (await lockApi.neededOnReturn(since)) await showUnlock(await lockApi.state());
     });
   }
-  state.tree = await backend.lastVault();
-  // Первый вход: папки ещё нет — шаги как на маке (в браузере — демо-хранилище, шагов нет).
-  if (!state.tree && backend.inTauri) {
+  const params = new URLSearchParams(location.search);
+  const tourOnboarding = !backend.inTauri && params.get("onboarding") === "1";
+  state.tree = tourOnboarding ? null : await backend.lastVault();
+  // Первый вход: папки ещё нет — шаги как на маке (в браузере — только по ?onboarding=1 для сквозного тура).
+  if (!state.tree && (backend.inTauri || tourOnboarding)) {
     const { runOnboarding } = await import("./onboarding");
     state.tree = await runOnboarding(backend);
   }

@@ -98,7 +98,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .sync > * { opacity: 0.4; }
 
 /* ——— лист ——— */
-.sheet { position: absolute; left: 17px; right: 17px; top: 92px; bottom: -1px; border-radius: 18px 18px 0 0;
+.sheet { position: absolute; left: 17px; right: 17px; top: 92px; bottom: -48px; border-radius: 18px 18px 0 0;
   background: rgba(var(--sheet), 0.2);
   -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4);
   box-shadow: inset 0 0 0 1px var(--edge), 0 -2px 20px rgba(0, 0, 0, 0.07); }
@@ -119,12 +119,12 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— раздел справа ——— */
 .content { position: absolute; left: 283px; right: 17px; top: 92px; bottom: 0; overflow: hidden; }
-/* Мягкое размытие под закреплённой шапкой заметки при прокрутке (#33) */
-.content::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 64px; z-index: 1; pointer-events: none;
-  background: linear-gradient(to bottom, rgba(var(--sheet), 0.78) 0%, rgba(var(--sheet), 0.42) 58%, rgba(var(--sheet), 0) 100%);
-  -webkit-backdrop-filter: blur(14px) saturate(1.15); backdrop-filter: blur(14px) saturate(1.15);
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
-          mask-image: linear-gradient(to bottom, #000 45%, transparent 100%); }
+/* Мягкое размытие под закреплённой шапкой заметки при прокрутке (#33), без видимой серой плашки на неподскролленном листе */
+.content::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 56px; z-index: 1; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(var(--bg), 0.72) 0%, rgba(var(--bg), 0.35) 55%, rgba(var(--bg), 0) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); }
 .page { position: absolute; inset: 0; overflow-y: auto; padding: 51px 0 60px; scrollbar-width: none;
   transition: opacity .45s var(--smooth), filter .45s var(--smooth); }
 .page.leaving { opacity: 0; filter: blur(12px); }
@@ -296,23 +296,24 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .cal-mode.on { background: rgb(var(--bg)); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .cal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 22px; }
 .cal-heads, .cal-allday { display: grid; grid-template-columns: 52px repeat(var(--n), 1fr); }
-.cal-day { padding: 0 6px 8px; display: flex; align-items: baseline; gap: 6px; }
+.cal-day { padding: 0 6px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .cal-day small { color: var(--gray); font-size: 11px; }
 .cal-day b { font: 15px "Martian Heading"; font-weight: normal; letter-spacing: var(--track); }
 .cal-day.today b { color: var(--coral); }
 .cal-allday { border-top: 1px solid var(--line); min-height: 26px; }
 .cal-allday > small { font-size: 9px; color: var(--gray); padding-top: 6px; }
 .cal-allday-col { padding: 3px; display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--line); }
-.cal-chip { height: 20px; padding: 0 6px; border-radius: 6px; font-size: 11px; line-height: 20px; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; background: rgba(229, 77, 51, 0.16); box-shadow: inset 3px 0 0 var(--coral); cursor: grab; }
+.cal-chip { position: relative; height: 20px; padding: 0 6px 0 9px; border-radius: 6px; font-size: 11px; line-height: 20px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; background: rgba(229, 77, 51, 0.16); cursor: grab; }
+.cal-chip::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ev, var(--coral)); }
 .cal-chip.done, .cal-event.done { opacity: .5; }
 .cal-scroll { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); scrollbar-width: none;
   -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); }
 .cal-scroll::-webkit-scrollbar { display: none; }
 .cal-grid { position: relative; }
-.cal-hour { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
-.cal-hour small { position: absolute; left: 0; top: -7px; width: 44px; text-align: right; font-size: 11px; color: var(--gray);
-  background: rgba(var(--sheet), 1); padding-right: 6px; }
+.cal-hour { position: absolute; left: 52px; right: 0; border-top: 1px solid var(--line); }
+.cal-hour small { position: absolute; left: -52px; top: -7px; width: 44px; text-align: right; font-size: 11px; color: var(--gray);
+  background: transparent; padding-right: 0; }
 .cal-hour:first-child small { display: none; }
 .cal-cols { position: absolute; left: 52px; right: 0; top: 0; bottom: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); }
 .cal-col { position: relative; cursor: cell; }
@@ -410,7 +411,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .unlock { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; padding-top: 92px;
   opacity: 0; transition: opacity .45s var(--smooth); }
 .unlock.shown { opacity: 1; } .unlock.leaving { opacity: 0; transition-duration: .6s; }
-.unlock-sheet { position: absolute; left: 17px; right: 17px; top: 92px; bottom: 0; border-radius: 18px 18px 0 0; text-align: center;
+.unlock-sheet { position: absolute; left: 17px; right: 17px; top: 92px; bottom: -48px; border-radius: 18px 18px 0 0; text-align: center;
   background: rgba(var(--sheet), 0.9); -webkit-backdrop-filter: blur(40px) saturate(1.4); backdrop-filter: blur(40px) saturate(1.4);
   box-shadow: inset 0 0 0 1px var(--edge); display: flex; flex-direction: column; align-items: center; }
 /* Под листом входа заметок не видно совсем: плотный фон, а не только размытие. */
@@ -503,9 +504,11 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .onboarding .quiet:hover { color: rgba(var(--fg), 0.4); }
 .onboarding .quiet.second { top: 356px; } .onboarding .quiet.back { top: 32px; }
 .device-code.big { margin-top: 40px; font-size: 28px; padding: 10px 22px; }
-.onboarding .device-code.big { top: 153px; width: 520px; height: 100px; border-radius: 50px; display: flex; align-items: center; justify-content: center;
-  padding: 0; font: 40px "Martian Heading"; letter-spacing: .05em; color: #1d1d1f; background: rgb(249, 249, 249);
+.onboarding .device-code.big { top: 153px; margin: 0; width: 520px; height: 100px; border-radius: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 0; font: 40px/1 "Martian Heading"; letter-spacing: .02em; color: #1d1d1f; background: rgb(249, 249, 249);
   animation: code-glow 2.4s ease-in-out infinite; }
+.onboarding .device-code.big .code-copy { margin: 0; font: 11px/1 "Martian", system-ui; letter-spacing: var(--track); color: rgba(0, 0, 0, 0.3); }
+.onboarding .device-code.big .code-copy:hover { color: rgba(0, 0, 0, 0.6); }
 @keyframes code-glow { 0%, 100% { box-shadow: inset 3px 4px 10px rgba(229, 77, 51, .35), inset -3px -4px 10px rgba(229, 77, 51, .35); }
   50% { box-shadow: inset 3px 4px 10px rgba(229, 77, 51, 1), inset -3px -4px 10px rgba(229, 77, 51, 1); } }
 
@@ -775,7 +778,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   background: linear-gradient(color-mix(in srgb, var(--ev) 12%, transparent), color-mix(in srgb, var(--ev) 12%, transparent)), rgb(var(--bg));
   box-shadow: none; }
 .cal-event.apple small { color: color-mix(in srgb, var(--ev) 75%, var(--ink)); }
-.cal-chip[style*="--ev"] { box-shadow: inset 3px 0 0 var(--ev); background: color-mix(in srgb, var(--ev) 20%, transparent); }
+.cal-chip[style*="--ev"] { background: color-mix(in srgb, var(--ev) 20%, transparent); }
 .cal-grant { margin-top: 40px; padding: 10px 15px; border-radius: 999px; font-size: 13px; background: var(--primary); color: var(--on-primary); }
 .cal-grant:active { transform: scale(.96); }
 .row.cal-list { height: 28px; padding-left: 8px; }

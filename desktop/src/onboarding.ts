@@ -11,8 +11,8 @@ import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 
 // Первый вход — своё окно 560×440, как `Layout.window` на маке; после — обычное окно заметок.
 async function onboardingWindow(on: boolean) {
-  const w = getCurrentWindow();
   try {
+    const w = getCurrentWindow();
     if (on) {
       await w.setMinSize(new LogicalSize(560, 440)); await w.setSize(new LogicalSize(560, 440));
       // 440 — это содержимое, как у SwiftUI-окна; если заголовок съел часть, добираем его высоту.
@@ -76,6 +76,8 @@ export async function runOnboarding(backend: Api): Promise<Folder> {
     let step: Step = "welcome";
     let tree: Folder | null = null;
     let extra = "";
+    let ghUrl = "https://github.com/login/device";
+    let copiedCode = false;
     let repo = "notes";
 
     // StepLayout на маке: всё по верху листа — назад 32, заголовок 42, текст 83, кнопка primaryY − 54, ссылка 356.
@@ -98,10 +100,11 @@ export async function runOnboarding(backend: Api): Promise<Folder> {
         setTimeout(() => n.remove(), 800);
       }));
       el.innerHTML = {
-        welcome: () => view("привет!", "выбери папку, куда сохранять заметки", ["создать папку", "create"], ["выбрать папку", "pick"]),
+        welcome: () => view("привет!", "выбери папку куда сохранять заметки", ["создать папку", "create"], ["выбрать папку", "pick"]),
         git: () => view("git в папке", "папка станет git-репозиторием: любую правку можно откатить", ["инициализировать", "git"], ["пропустить, настрою потом", "models"]),
         github: () => view("отправлять на github?", "история хранится в приватном репозитории на github", ["войти через github", "login"], ["нет, только на этом компьютере", "models"]),
-        code: () => view("введи код на github", "github.com/login/device — код уже скопирован", undefined, undefined, `<div class="device-code big">${esc((extra || "····–····").replace("-", "–"))}</div>`, 343, "github"),
+        code: () => view("введи код на github", "открой github.com/login/device и введи код. пароль не нужен", ["открыть github", "open-gh"], undefined,
+          `<div class="device-code big"><span>${esc((extra || "····–····").replace("-", "–"))}</span><button class="quiet code-copy" data-go="copy">${copiedCode ? "скопировано" : "скопировать код"}</button></div>`, 343, "github"),
         githubDone: () => view("готово!", `создали приватный репозиторий ${esc(repo)}. история отправляется туда сама`, ["дальше", "models"]),
         models: () => view("модели", "надиктовка gigaam (русский, 176 мб) работает без интернета, скачивается один раз", ["скачать и дальше", "download"], ["позже, в настройках", "permissions"], "", 374),
         permissions: () => view("пару моментиков", os("микрофон: параметры windows → конфиденциальность → микрофон. надиктовка — ctrl + alt + space", "микрофон: системные настройки → конфиденциальность → микрофон. надиктовка — ⌥ space"), ["дальше", "password"], undefined, "", 374),
@@ -133,11 +136,23 @@ export async function runOnboarding(backend: Api): Promise<Folder> {
           step = "github";
         } else if (to === "login") {
           const code = await backend.githubCode();
+          ghUrl = code.verification_uri || "https://github.com/login/device";
+          copiedCode = false;
           await navigator.clipboard?.writeText(code.user_code).catch(() => {});
-          await backend.openGithub(code.verification_uri).catch(() => {});
+          await backend.openGithub(ghUrl).catch(() => {});
           step = "code"; extra = code.user_code; render();
           repo = await backend.githubFinish(code);
           step = "githubDone";
+        } else if (to === "copy") {
+          if (extra) await navigator.clipboard?.writeText(extra).catch(() => {});
+          copiedCode = true;
+          const btn = el.querySelector<HTMLElement>(".code-copy");
+          if (btn) btn.textContent = "скопировано";
+          return;
+        } else if (to === "open-gh") {
+          if (extra) await navigator.clipboard?.writeText(extra).catch(() => {});
+          await backend.openGithub(ghUrl).catch(() => {});
+          return;
         } else if (to === "github" && step === "code") {
           await backend.githubCancel();
           step = "github";

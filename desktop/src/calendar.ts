@@ -295,7 +295,7 @@ export function mountCalendar(root: HTMLElement, sidebar: HTMLElement, host: Cal
       put(on.offsetLeft, on.offsetWidth);
     }
     const sc = root.querySelector<HTMLElement>(".cal-scroll");
-    if (sc) sc.scrollTop = keepScroll && scroll !== undefined ? scroll : 8 * HOUR;
+    if (sc) sc.scrollTop = keepScroll && scroll !== undefined ? scroll : 8 * HOUR - 14;
     if (out) { out(root.querySelector<HTMLElement>(".cal")!); blurIn(root.querySelector<HTMLElement>(".cal-body")!); }
   }
 
