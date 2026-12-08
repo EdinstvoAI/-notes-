@@ -78,6 +78,7 @@ app.innerHTML = `
     <nav data-tauri-drag-region class="group sections"></nav>
     <div data-tauri-drag-region class="group sync">${icon("git")}<span class="sync-text">без git</span></div>
   </header>
+  <div class="sidebar-sheet arrive" style="transition-delay:.12s"></div>
   <div class="sheet arrive" style="transition-delay:.15s"></div>
   <button class="crumb arrive" style="transition-delay:.2s"></button>
   <aside class="sidebar arrive" style="transition-delay:.2s"></aside>

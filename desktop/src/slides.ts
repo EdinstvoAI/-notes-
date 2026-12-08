@@ -51,8 +51,13 @@ function inlineMd(text: string): string {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
+export function slideLayout(slideMd: string): "default" | "center" | "columns" {
+  const m = /<!--\s*layout:\s*(center|columns)\s*-->/i.exec(slideMd);
+  return m ? (m[1].toLowerCase() as "center" | "columns") : "default";
+}
+
 export function renderSlideHTML(slideMd: string): string {
-  const lines = slideMd.split("\n");
+  const lines = slideMd.replace(/<!--\s*layout:[\s\S]*?-->/gi, "").split("\n");
   const out: string[] = [];
   let inList = false;
   const closeList = () => { if (inList) { out.push("</ul>"); inList = false; } };
@@ -116,6 +121,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   let raw = DEMO_DECK;
   let title = "презентация";
   let index = 0;
+  let dir: "next" | "prev" | "none" = "none";
   let mode: "present" | "edit" = "present";
   let saveTimer: number | null = null;
 
@@ -207,8 +213,13 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
           </div>
         </div>
         ${mode === "present"
-          ? `<div class="slide-stage"><article class="slide-card blur-in">${renderSlideHTML(list[index])}</article></div>`
-          : `<textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
+          ? `<div class="slide-stage"><article class="slide-card layout-${slideLayout(list[index])}${dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : " blur-in"}">${renderSlideHTML(list[index])}</article></div>`
+          : `<div class="slide-templates">
+              <button class="slide-tpl-btn" data-tpl="title">+ титульный</button>
+              <button class="slide-tpl-btn" data-tpl="bullets">+ список</button>
+              <button class="slide-tpl-btn" data-tpl="columns">+ две колонки</button>
+              <button class="slide-tpl-btn" data-tpl="image">+ с картинкой</button>
+            </div><textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
         <div class="slide-strip" role="tablist" aria-label="слайды">
           ${list.map((s, i) => {
             const label = s.split("\n")[0].replace(/^#+\s*/, "").trim() || `слайд ${i + 1}`;
@@ -225,11 +236,25 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
 
     root.onclick = (e) => {
       const m = (e.target as HTMLElement).closest<HTMLElement>("[data-smode]");
-      if (m) { mode = m.dataset.smode as "present" | "edit"; renderDeck(); return; }
+      if (m) { dir = "none"; mode = m.dataset.smode as "present" | "edit"; renderDeck(); return; }
+      const tpl = (e.target as HTMLElement).closest<HTMLElement>("[data-tpl]");
+      if (tpl) {
+        const snippets: Record<string, string> = {
+          title: "<!-- layout: center -->\n# заголовок слайда\n\nкороткий подзаголовок",
+          bullets: "## раздел\n\n- первый пункт\n- второй пункт\n- третий пункт",
+          columns: "<!-- layout: columns -->\n## сравнение\n\n- слева: идея 1\n- слева: идея 2\n\n- справа: итог 1\n- справа: итог 2",
+          image: "## экран\n\n![подпись](https://notes.makark.ru/preview.png)",
+        };
+        raw = `${raw.trimEnd()}\n\n---\n\n${snippets[tpl.dataset.tpl!] ?? "## новый слайд"}\n`;
+        index = slides().length - 1;
+        scheduleSave();
+        renderDeck();
+        return;
+      }
       const n = (e.target as HTMLElement).closest<HTMLElement>("[data-snav]");
       if (n) { go(n.dataset.snav === "next" ? 1 : -1); return; }
       const sl = (e.target as HTMLElement).closest<HTMLElement>("[data-slide]");
-      if (sl) { index = Number(sl.dataset.slide); mode = "present"; renderDeck(); return; }
+      if (sl) { const target = Number(sl.dataset.slide); dir = target > index ? "next" : target < index ? "prev" : "none"; index = target; mode = "present"; renderDeck(); return; }
       if ((e.target as HTMLElement).closest("[data-add-slide]")) {
         raw = `${raw.trimEnd()}\n\n---\n\n## новый слайд\n\n- пункт 1\n`;
         index = slides().length - 1;
@@ -249,6 +274,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     const list = slides();
     const next = Math.max(0, Math.min(list.length - 1, index + delta));
     if (next === index) return;
+    dir = delta > 0 ? "next" : "prev";
     index = next;
     renderDeck();
   };
