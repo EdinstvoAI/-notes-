@@ -59,6 +59,14 @@ export function renderSlideHTML(slideMd: string): string {
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) { closeList(); continue; }
+    const img = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(line);
+    if (img) {
+      closeList();
+      const src = img[2].trim();
+      const alt = img[1].trim();
+      out.push(`<figure class="slide-img"><img src="${esc(src)}" alt="${esc(alt)}" />${alt ? `<figcaption>${esc(alt)}</figcaption>` : ""}</figure>`);
+      continue;
+    }
     if (line.startsWith("# ")) { closeList(); out.push(`<h1>${inlineMd(line.slice(2))}</h1>`); }
     else if (line.startsWith("## ")) { closeList(); out.push(`<h2>${inlineMd(line.slice(3))}</h2>`); }
     else if (line.startsWith("### ")) { closeList(); out.push(`<h3>${inlineMd(line.slice(4))}</h3>`); }
@@ -141,7 +149,12 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   }
 
   function paintSidebar() {
-    sidebar.innerHTML = treeHTML(findDir(host.tree(), ROOT));
+    sidebar.innerHTML = `
+      <div class="side-quick">
+        <button class="side-quick-btn" data-deck-act="new-folder">${icon("folder")}<span>папка</span></button>
+        <button class="side-quick-btn" data-deck-act="new-deck">${icon("plus")}<span>презентация</span></button>
+      </div>
+      ${treeHTML(findDir(host.tree(), ROOT))}`;
   }
 
   function renderOverview(folder: Folder | null) {
@@ -278,8 +291,14 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   host.onCrumbClick(() => { selection = { kind: "folder", path: ROOT }; render(); blurIn(root); });
 
   sidebar.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sfolder],[data-deck]");
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sfolder],[data-deck],[data-deck-act]");
     if (!b || !root.isConnected) return;
+    if (b.dataset.deckAct === "new-deck") { void createDeck(); return; }
+    if (b.dataset.deckAct === "new-folder") {
+      const parent = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
+      void createDeckFolder(parent);
+      return;
+    }
     if (b.dataset.sfolder) {
       const p = b.dataset.sfolder;
       if (expanded.has(p)) expanded.delete(p); else expanded.add(p);

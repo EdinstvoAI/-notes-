@@ -213,7 +213,12 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   function paintSidebar() {
-    sidebar.innerHTML = treeHTML(findDir(host.tree(), ROOT));
+    sidebar.innerHTML = `
+      <div class="side-quick">
+        <button class="side-quick-btn" data-board-act="new-folder">${icon("folder")}<span>папка</span></button>
+        <button class="side-quick-btn" data-board-act="new-board">${icon("plus")}<span>доска</span></button>
+      </div>
+      ${treeHTML(findDir(host.tree(), ROOT))}`;
   }
 
   function strokePath(pts: [number, number][]): string {
@@ -500,8 +505,14 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   host.onCrumbClick(() => { selection = { kind: "folder", path: ROOT }; render(); blurIn(root); });
 
   sidebar.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-bfolder],[data-board]");
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-bfolder],[data-board],[data-board-act]");
     if (!b || !root.isConnected) return;
+    if (b.dataset.boardAct === "new-board") { void createBoard(); return; }
+    if (b.dataset.boardAct === "new-folder") {
+      const parent = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
+      void createBoardFolder(parent);
+      return;
+    }
     if (b.dataset.bfolder) {
       const p = b.dataset.bfolder;
       if (expanded.has(p)) expanded.delete(p); else expanded.add(p);

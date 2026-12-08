@@ -857,25 +857,36 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .page:has(.boards-root), .page:has(.slides-root) { overflow: hidden; padding: 0; -webkit-mask-image: none; mask-image: none; }
 .content:has(.boards-root)::before { display: none; }
 .boards-root, .board-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
-.board-pages { position: absolute; left: 24px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 220px); overflow-x: auto; scrollbar-width: none; }
+/* Две компактные кнопки в одну строку сверху сайдбара (Доски / Презентации) */
+.side-quick { display: flex; gap: 6px; margin-bottom: 10px; }
+.side-quick-btn { flex: 1; height: 30px; padding: 0 8px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: rgba(var(--fg), 0.04); color: var(--ink); font-size: 12px; white-space: nowrap;
+  transition: background-color .2s var(--smooth); }
+.side-quick-btn:hover { background: rgba(var(--fg), 0.08); }
+.side-quick-btn .dot { color: var(--ink); }
+
+.board-pages { position: absolute; left: 24px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 210px); overflow-x: auto; scrollbar-width: none; }
 .board-pages::-webkit-scrollbar { display: none; }
-.board-page-add { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center;
-  background: rgba(var(--fg), 0.04); color: var(--gray); transition: background-color .2s var(--smooth), color .2s; }
-.board-page-add:hover { background: rgba(var(--fg), 0.08); color: var(--ink); }
-.board-zoom { position: absolute; right: 56px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 4px;
-  padding: 2px 6px; height: 34px; border-radius: 17px; background: rgba(var(--bg), 0.72); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.05); }
+.board-pages .tab { background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); }
+.board-page-add { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); color: var(--ink); transition: transform .2s var(--smooth); }
+.board-page-add:hover { transform: scale(1.05); }
+.board-zoom { position: absolute; right: 16px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 4px;
+  padding: 2px 6px; height: 34px; border-radius: 17px; background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); }
 .board-zoom .icon-button { width: 26px; height: 26px; background: transparent; }
 .board-zoom-val { min-width: 38px; text-align: center; font-size: 11px; color: var(--gray); font-variant-numeric: tabular-nums; }
 .board-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: default; border-radius: 0 18px 0 0;
   background-image: radial-gradient(circle, rgba(var(--fg), 0.16) 1px, transparent 1px);
   background-size: 24px 24px; }
-/* Слева у холста — белый → прозрачный градиент с размытием, чтобы элементы мягко уходили под боковую панель */
-.board-stage::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 56px; z-index: 3; pointer-events: none;
-  background: linear-gradient(to right, rgba(var(--bg), 0.96) 0%, rgba(var(--bg), 0.55) 45%, rgba(var(--bg), 0) 100%);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 35%, transparent 100%);
-          mask-image: linear-gradient(to right, #000 0%, #000 35%, transparent 100%); }
+/* Слева у холста — белый → 0 прозрачности градиент с размытием, чтобы элементы и точки мягко растворялись у края сайдбара */
+.board-stage::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 84px; z-index: 3; pointer-events: none;
+  background: linear-gradient(to right, rgb(var(--bg)) 0%, rgba(var(--bg), 0.88) 28%, rgba(var(--bg), 0.4) 62%, rgba(var(--bg), 0) 100%);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 42%, transparent 100%);
+          mask-image: linear-gradient(to right, #000 0%, #000 42%, transparent 100%); }
 .board-stage[data-tool="hand"] { cursor: grab; }
 .board-stage[data-tool="pen"], .board-stage[data-tool="fineliner"], .board-stage[data-tool="marker"], .board-stage[data-tool="eraser"] { cursor: crosshair; }
 .board-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -920,14 +931,17 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— презентации (beta, Markdown-слайды с плавными анимациями) ——— */
 .slides-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; padding: 20px 36px 20px; gap: 16px; }
-.slides-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-right: 40px; }
+.slides-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .slides-head h1 { font: 24px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; display: flex; align-items: center; gap: 10px; }
 .slides-controls { display: flex; align-items: center; gap: 8px; }
 .slides-counter { min-width: 44px; text-align: center; font-size: 12px; color: var(--gray); font-variant-numeric: tabular-nums; }
 .slide-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
 .slide-card { width: min(100%, 760px); aspect-ratio: 16 / 9; max-height: 100%; padding: 44px 52px; border-radius: 24px;
-  background: rgb(var(--bg)); border: 1px solid var(--line); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.04);
+  background: rgb(var(--bg)); border: 1px solid var(--line); box-shadow: none;
   display: flex; flex-direction: column; justify-content: center; gap: 14px; overflow: auto; }
+.slide-img { margin: 4px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.slide-img img { max-width: 100%; max-height: 240px; border-radius: 14px; object-fit: contain; display: block; }
+.slide-img figcaption { font-size: 11px; color: var(--gray); }
 .slide-card h1 { font: 36px/1.15 "Martian Heading"; letter-spacing: var(--track); font-weight: normal; color: var(--ink); }
 .slide-card h2 { font: 26px/1.2 "Martian Heading"; letter-spacing: var(--track); font-weight: normal; color: var(--ink); }
 .slide-card h3 { font: 18px/1.25 "Martian Heading"; letter-spacing: var(--track); font-weight: normal; color: var(--coral); }
