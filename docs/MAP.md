@@ -103,3 +103,4 @@
 - `desktop/src-tauri/tauri.windows.conf.json` — рамка Windows и оформление NSIS.
 - `desktop/src-tauri/icons/installer-header.bmp` — шапка NSIS 150×57 из графики приложения.
 - `desktop/src-tauri/icons/installer-sidebar.bmp` — боковая панель NSIS 164×314.
+- `desktop/tests/ui-tour.py` — сквозной UI-тур macOS/Windows от онбординга по всем разделам (скриншоты и видео).

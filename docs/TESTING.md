@@ -85,3 +85,7 @@ IPC, сохранение prefs после загрузки, повтор зап
 входа. Это проверка общего интерфейса и эмуляции IPC; вход Windows Hello и NSIS запускаются
 на настоящей Windows. Vite исключает target/ из наблюдения: сгенерированные Rust-сборкой HTML
 раньше перезагружали страницу и обрывали самопроверку.
+
+## Сквозной UI-тур macOS и Windows (08.12.2026, #45)
+
+`python3 desktop/tests/ui-tour.py --os macos|windows --theme light --out <dir> --record` поднимает `vite preview`, проходит онбординг от сцены загрузки до финала (560×440) и все разделы главного окна (1200×760 и узкое 870×760), сохраняет 27 PNG и (с `--record`) видео `.webm`/`.mp4`, проверяя отсутствие `pageerror` и `console.error`. В `.github/workflows/desktop.yml` job `ui-tour` запускает прогон на `macos-latest` и `windows-latest` и выкладывает скриншоты и записи в Artifacts PR.
