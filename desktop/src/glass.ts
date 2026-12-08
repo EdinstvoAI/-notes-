@@ -29,12 +29,22 @@ function paintPageColor() {
 
 function options(host: HTMLElement): GlassOptions {
   // Шапка преломляет настоящие планки, лист — цвет страницы; всплывающие поверхности находят свой фон сами.
+  const isHeader = host.matches(".topbar .group");
+  const isSheet = host.matches(".sheet, .unlock-sheet");
+  const isFlat = host.matches(".crumb, .cal-modes, .new-task, .pill, .outline-pill");
+  const isPin = host.matches(".pin-card");
   const slats = host.closest(".topbar") ? document.querySelector<HTMLCanvasElement>("#app > .slats") : null;
   return {
-    source: slats ?? (host.matches(".sheet, .unlock-sheet") ? paintPageColor() : "auto"), live: false, motion: still,
-    material: { frost: host.matches(".topbar .group, .crumb") ? 0.45 : 0.7,
-      refraction: 0.3, depth: 6, tint: host.matches(".pin-card") ? "#fff" : "auto",
-      transparency: host.matches(".pin-card") ? 0.1 : 0.85 },
+    source: slats ?? (isSheet ? paintPageColor() : "auto"),
+    live: false,
+    motion: still,
+    material: isHeader
+      ? { frost: 0.28, refraction: 0.35, depth: 5, rim: 0.45, bloom: 0.12, lift: 0.03, transparency: 0.78, tint: "auto" }
+      : isFlat
+        ? { frost: 0.35, refraction: 0.2, depth: 3, rim: 0.25, bloom: 0.05, lift: 0, transparency: 0.92, tint: "auto" }
+        : isSheet
+          ? { frost: 0.55, refraction: 0.25, depth: 4, rim: 0.35, bloom: 0.08, lift: 0.04, transparency: 0.88, tint: "auto" }
+          : { frost: 0.65, refraction: 0.3, depth: 6, rim: 0.35, bloom: 0.15, lift: 0.12, tint: isPin ? "#fff" : "auto", transparency: isPin ? 0.1 : 0.85 },
   };
 }
 
