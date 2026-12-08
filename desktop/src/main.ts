@@ -373,6 +373,8 @@ function renderActions() {
     state.section === "notes" ? [["microphone", "надиктовать", "dictate"], ["file", "новая заметка из шаблона", "templates"], ["newNote", "новая заметка", "new-note"]]
     : state.section === "tasks" ? [["microphone", "надиктовать", "dictate"], ["plus", "новая задача", "new-task"]]
     : state.section === "video" ? [["plus", "добавить видео или аудио", "add-video"]]
+    : state.section === "boards" ? [["plus", "новая доска", "new-board"]]
+    : state.section === "slides" ? [["plus", "новая презентация", "new-slide"]]
     : state.section === "calendar" ? [["microphone", "надиктовать", "dictate"]] : [];
   if (state.section === "notes" && state.selection.kind === "note" && prefs.intelligence && intelligenceReady) buttons.unshift(["spark", "кратко", "summary"]);
   actions.innerHTML = buttons.map(([g, help, act]) =>
@@ -405,6 +407,8 @@ function contentHTML(): string {
 // Смена раздела или заметки: старое уходит в размытие, новое из него проявляется — как на маке.
 let lastKey = "";
 let tasksScreen: { focusNew(): void } | null = null;
+let sectionAction: (() => void) | null = null;
+let sectionCrumbClick: (() => void) | null = null;
 // Просмотр файла из хранилища (как Quick Look на маке): картинки, PDF, видео и аудио — прямо в листе;
 // остальное (Word, Excel…) — «открыть в программе».
 async function mountPreview() {
@@ -438,10 +442,18 @@ function mountSection() {
   const tasks = page.querySelector<HTMLElement>(".tasks-root");
   const video = page.querySelector<HTMLElement>(".video-root");
   if (video) void mountVideo(video, sidebar, { openNote, reload, onCrumb: (t) => (crumb.textContent = t), inTauri: backend.inTauri });
+  sectionAction = null;
+  sectionCrumbClick = null;
   const boards = page.querySelector<HTMLElement>(".boards-root");
-  if (boards) mountBoards(boards, sidebar, { backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t) });
+  if (boards) mountBoards(boards, sidebar, {
+    backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t),
+    onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+  });
   const slides = page.querySelector<HTMLElement>(".slides-root");
-  if (slides) mountSlides(slides, sidebar, { backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t) });
+  if (slides) mountSlides(slides, sidebar, {
+    backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t),
+    onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+  });
   const sync = page.querySelector<HTMLElement>(".sync-root");
   if (sync) void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
     pushNow: async () => { syncError = null; await syncWithGithub(); void refreshSync(); },
@@ -621,6 +633,8 @@ app.addEventListener("click", async (e) => {
     render();
   } else if (el.dataset.note) {
     await openNote(el.dataset.note);
+  } else if (el === crumb && sectionCrumbClick) {
+    sectionCrumbClick();
   } else if (el.dataset.go === "home" || el === crumb) {
     state.section = "notes";
     state.selection = { kind: "folder", path: "" };
@@ -630,6 +644,8 @@ app.addEventListener("click", async (e) => {
     render();
   } else if (el.dataset.act === "add-video") {
     page.querySelector<HTMLElement>("[data-pick]")?.click();
+  } else if (el.dataset.act === "new-board" || el.dataset.act === "new-slide") {
+    sectionAction?.();
   } else if (el.dataset.act === "summary" && state.selection.kind === "note") {
     el.setAttribute("disabled", "");
     const path = state.selection.path;

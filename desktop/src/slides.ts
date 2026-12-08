@@ -1,5 +1,7 @@
-// Раздел «презентации» (beta) — папки и презентации слева, слайды в обычных Markdown-файлах (`презентации/**/*.md`).
-// Переключение «показ / markdown» + плавные анимации переходов в стиле <notes>.
+// Раздел «презентации» (beta) — структура 1:1 с Заметками из Figma:
+// слева чистое дерево папок и презентаций (без разграничителей и лишних кнопок),
+// обзор папки с карточками 184×133 и «новой папкой», а внутри презентации — понятная лента слайдов внизу
+// и переключение «показ / markdown». Хранение — обычные Markdown-файлы (`презентации/**/*.md`).
 
 import type { Api, Folder, Note } from "./api";
 import { icon } from "./icons";
@@ -10,10 +12,13 @@ export interface SlidesHost {
   tree(): Folder | null;
   reload(): Promise<void>;
   onCrumb(text: string): void;
+  onAction(fn: () => void): void;
+  onCrumbClick(fn: () => void): void;
 }
 
-const FOLDER = "презентации";
+const ROOT = "презентации";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const FOLDER_SHAPE = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="currentColor" d="M20 0h42c6 0 11 3 14 8l6 10c2 3 6 5 10 5h72c11 0 20 9 20 20v70c0 11-9 20-20 20H20c-11 0-20-9-20-20V20C0 9 9 0 20 0Z"/></svg>`;
 
 const DEMO_DECK = `# <notes>
 
@@ -35,7 +40,6 @@ const DEMO_DECK = `# <notes>
 - редактирование исходника рядом
 - всё в одном открытом формате`;
 
-/** Разбивает Markdown-документ на слайды по строке `---`. */
 export function splitSlides(md: string): string[] {
   const parts = md.replace(/\r\n/g, "\n").split(/\n\s*---\s*\n/).map((s) => s.trim()).filter(Boolean);
   return parts.length ? parts : ["# новый слайд"];
@@ -47,7 +51,6 @@ function inlineMd(text: string): string {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
-/** Рендер одного слайда из Markdown в чистую HTML-вёрстку презентации. */
 export function renderSlideHTML(slideMd: string): string {
   const lines = slideMd.split("\n");
   const out: string[] = [];
@@ -71,22 +74,34 @@ export function renderSlideHTML(slideMd: string): string {
   return out.join("");
 }
 
-function findRoot(folder: Folder | null): Folder | null {
-  if (!folder) return null;
-  return folder.folders.find((f) => f.name.toLowerCase() === FOLDER) ?? null;
+function plural(n: number, one: string, few: string, many: string) {
+  const t = n % 100;
+  if (t >= 11 && t <= 14) return `${n} ${many}`;
+  const d = n % 10;
+  return `${n} ${d === 1 ? one : d >= 2 && d <= 4 ? few : many}`;
 }
 
-function firstNote(folder: Folder | null): Note | null {
-  if (!folder) return null;
-  if (folder.notes.length) return folder.notes[0];
-  for (const child of folder.folders) {
-    const hit = firstNote(child);
-    if (hit) return hit;
-  }
+function findDir(root: Folder | null, path: string): Folder | null {
+  if (!root) return null;
+  const base = root.folders.find((f) => f.name.toLowerCase() === ROOT);
+  if (!base) return null;
+  if (!path || path === base.path) return base;
+  const walk = (f: Folder): Folder | null => {
+    if (f.path === path) return f;
+    for (const c of f.folders) { const h = walk(c); if (h) return h; }
+    return null;
+  };
+  return walk(base);
+}
+
+function firstNote(f: Folder | null): Note | null {
+  if (!f) return null;
+  if (f.notes.length) return f.notes[0];
+  for (const c of f.folders) { const h = firstNote(c); if (h) return h; }
   return null;
 }
 
-let activePath: string | null = null;
+let selection: { kind: "folder"; path: string } | { kind: "deck"; path: string } = { kind: "folder", path: ROOT };
 const expanded = new Set<string>();
 
 export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: SlidesHost) {
@@ -99,49 +114,70 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   const slides = () => splitSlides(raw);
 
   const scheduleSave = () => {
-    if (!activePath) return;
+    if (selection.kind !== "deck") return;
+    const target = selection.path;
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
       saveTimer = null;
-      if (activePath) await host.backend.write(activePath, raw).catch(() => {});
+      await host.backend.write(target, raw).catch(() => {});
     }, 500);
   };
 
-  function treeHTML(folder: Folder | null, depth = 0): string {
-    if (!folder) return "";
-    const pad = 8 + depth * 14;
+  /** Чистое дерево папок и презентаций слева — 1:1 с Заметками. */
+  function treeHTML(f: Folder | null, depth = 0): string {
+    if (!f) return "";
+    const pad = 8 + depth * 16;
     let html = "";
-    for (const child of folder.folders) {
-      const open = expanded.has(child.path);
-      html += `<button class="row" style="padding-left:${pad}px" data-sfolder="${esc(child.path)}">${icon("folder")}<span>${esc(child.name)}</span></button>`;
-      if (open) html += treeHTML(child, depth + 1);
+    for (const c of f.folders) {
+      const sel = selection.kind === "folder" && selection.path === c.path;
+      html += `<button class="row${sel ? " selected" : ""}" style="padding-left:${pad}px" data-sfolder="${esc(c.path)}">${icon("folder")}<span>${esc(c.name)}</span></button>`;
+      if (expanded.has(c.path)) html += treeHTML(c, depth + 1);
     }
-    for (const n of folder.notes) {
-      html += `<button class="row${activePath === n.path ? " selected" : ""}" style="padding-left:${pad}px" data-deck="${esc(n.path)}">${icon("slides")}<span>${esc(n.title)}</span></button>`;
+    for (const n of f.notes) {
+      const sel = selection.kind === "deck" && selection.path === n.path;
+      html += `<button class="row${sel ? " selected" : ""}" style="padding-left:${pad}px" data-deck="${esc(n.path)}">${icon("slides")}<span>${esc(n.title)}</span></button>`;
     }
     return html;
   }
 
   function paintSidebar() {
-    const dir = findRoot(host.tree());
-    const list = slides();
-    sidebar.innerHTML = `
-      ${treeHTML(dir)}
-      <button class="row quiet-row" style="padding-left:8px" data-deck-act="new">${icon("plus")}<span>новая презентация</span></button>
-      <button class="row quiet-row" style="padding-left:8px" data-deck-act="new-folder">${icon("folder")}<span>новая папка</span></button>
-      <hr class="pins-line" />
-      <div class="beta-head"><span>слайды</span><em class="beta-tag">beta</em></div>
-      ${list.map((s, i) => {
-        const label = s.split("\n")[0].replace(/^#+\s*/, "").trim() || `слайд ${i + 1}`;
-        return `<button class="row${i === index ? " selected" : ""}" style="padding-left:8px" data-slide="${i}"><small class="count">${i + 1}</small><span>${esc(label)}</span></button>`;
-      }).join("")}`;
+    sidebar.innerHTML = treeHTML(findDir(host.tree(), ROOT));
   }
 
-  function render() {
+  function renderOverview(folder: Folder | null) {
+    const isRoot = !folder || folder.path === ROOT;
+    const heading = isRoot ? "все презентации" : folder.name;
+    const folders = folder?.folders ?? [];
+    const notes = folder?.notes ?? [];
+    const total = folder?.note_count ?? 0;
+    host.onCrumb(isRoot ? "все презентации" : folder.path.replace(/^презентации\//, "").replaceAll("/", " / "));
+    paintSidebar();
+    root.innerHTML = `<div class="overview">
+      <h1>${esc(heading)} <span class="beta-tag">beta</span></h1>
+      <p class="counts">${plural(folders.length, "папка", "папки", "папок")} | ${plural(total, "презентация", "презентации", "презентаций")}</p>
+      <div class="cards">
+        ${folders.map((c) => `<button class="card" data-open-sfolder="${esc(c.path)}">${FOLDER_SHAPE}<b>${esc(c.name)}</b><small>${plural(c.note_count, "презентация", "презентации", "презентаций")}</small></button>`).join("")}
+        <button class="card new-card" data-new-sfolder="${esc(folder?.path || ROOT)}">${FOLDER_SHAPE}${icon("plus", 24)}<b>новая папка</b></button>
+      </div>
+      ${notes.length ? `<h2 class="list-title">${isRoot ? "без папки" : "презентации"}</h2>` + notes.map((n) =>
+        `<button class="note-row" data-open-deck="${esc(n.path)}">${icon("slides")}<span>${esc(n.title)}</span></button>`).join("") : ""}
+    </div>`;
+    root.onclick = (e) => {
+      const f = (e.target as HTMLElement).closest<HTMLElement>("[data-open-sfolder]");
+      if (f) { selection = { kind: "folder", path: f.dataset.openSfolder! }; expanded.add(selection.path); render(); blurIn(root); return; }
+      const d = (e.target as HTMLElement).closest<HTMLElement>("[data-open-deck]");
+      if (d) { void openDeck(d.dataset.openDeck!); return; }
+      const nf = (e.target as HTMLElement).closest<HTMLElement>("[data-new-sfolder]");
+      if (nf) { void createDeckFolder(nf.dataset.newSfolder!); }
+    };
+  }
+
+  function renderDeck() {
     const list = slides();
     if (index >= list.length) index = list.length - 1;
     if (index < 0) index = 0;
-    host.onCrumb(activePath ? `презентации / ${title}` : "презентации");
+    const rel = selection.kind === "deck" ? selection.path.replace(/^презентации\//, "").replace(/\.md$/i, "").replaceAll("/", " / ") : title;
+    host.onCrumb(rel);
     paintSidebar();
     root.innerHTML = `
       <div class="slides-root">
@@ -160,16 +196,40 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
         ${mode === "present"
           ? `<div class="slide-stage"><article class="slide-card blur-in">${renderSlideHTML(list[index])}</article></div>`
           : `<textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
+        <div class="slide-strip" role="tablist" aria-label="слайды">
+          ${list.map((s, i) => {
+            const label = s.split("\n")[0].replace(/^#+\s*/, "").trim() || `слайд ${i + 1}`;
+            return `<button class="slide-thumb${i === index ? " active" : ""}" data-slide="${i}"><small>${i + 1}</small><span>${esc(label)}</span></button>`;
+          }).join("")}
+          <button class="slide-thumb slide-thumb-add" data-add-slide title="добавить слайд">${icon("plus", 14)}<span>слайд</span></button>
+        </div>
       </div>`;
 
     const ed = root.querySelector<HTMLTextAreaElement>(".slide-editor");
     if (ed) {
-      ed.addEventListener("input", () => {
-        raw = ed.value;
-        paintSidebar();
-        scheduleSave();
-      });
+      ed.addEventListener("input", () => { raw = ed.value; scheduleSave(); });
     }
+
+    root.onclick = (e) => {
+      const m = (e.target as HTMLElement).closest<HTMLElement>("[data-smode]");
+      if (m) { mode = m.dataset.smode as "present" | "edit"; renderDeck(); return; }
+      const n = (e.target as HTMLElement).closest<HTMLElement>("[data-snav]");
+      if (n) { go(n.dataset.snav === "next" ? 1 : -1); return; }
+      const sl = (e.target as HTMLElement).closest<HTMLElement>("[data-slide]");
+      if (sl) { index = Number(sl.dataset.slide); mode = "present"; renderDeck(); return; }
+      if ((e.target as HTMLElement).closest("[data-add-slide]")) {
+        raw = `${raw.trimEnd()}\n\n---\n\n## новый слайд\n\n- пункт 1\n`;
+        index = slides().length - 1;
+        mode = "edit";
+        scheduleSave();
+        renderDeck();
+      }
+    };
+  }
+
+  function render() {
+    if (selection.kind === "folder") renderOverview(findDir(host.tree(), selection.path));
+    else renderDeck();
   }
 
   const go = (delta: number) => {
@@ -177,63 +237,67 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     const next = Math.max(0, Math.min(list.length - 1, index + delta));
     if (next === index) return;
     index = next;
-    render();
-  };
-
-  root.onclick = (e) => {
-    const m = (e.target as HTMLElement).closest<HTMLElement>("[data-smode]");
-    if (m) { mode = m.dataset.smode as "present" | "edit"; render(); return; }
-    const n = (e.target as HTMLElement).closest<HTMLElement>("[data-snav]");
-    if (n) { go(n.dataset.snav === "next" ? 1 : -1); }
+    renderDeck();
   };
 
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected) { removeEventListener("keydown", onKey); return; }
-    if (mode !== "present" || document.activeElement?.tagName === "TEXTAREA") return;
+    if (selection.kind !== "deck" || mode !== "present" || document.activeElement?.tagName === "TEXTAREA") return;
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
   };
   addEventListener("keydown", onKey);
 
   async function openDeck(path: string) {
-    activePath = path;
+    selection = { kind: "deck", path };
     title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "презентация";
     raw = (await host.backend.read(path).catch(() => "")) || DEMO_DECK;
     index = 0;
-    render();
+    renderDeck();
     blurIn(root);
   }
 
   async function createDeck() {
-    try { await host.backend.createFolder("", FOLDER); } catch { /* папка уже есть */ }
-    const path = await host.backend.create(FOLDER, "новая презентация");
+    const folder = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
+    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    const path = await host.backend.create(folder, "новая презентация");
     await host.backend.write(path, DEMO_DECK);
     await host.reload();
     await openDeck(path);
   }
 
-  async function createDeckFolder() {
-    try { await host.backend.createFolder("", FOLDER); } catch { /* папка уже есть */ }
-    const created = await host.backend.createFolder(FOLDER, "папка");
+  async function createDeckFolder(parent: string) {
+    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    const created = await host.backend.createFolder(parent || ROOT, "новая папка");
     expanded.add(created);
     await host.reload();
-    paintSidebar();
+    render();
   }
 
+  host.onAction(() => void createDeck());
+  host.onCrumbClick(() => { selection = { kind: "folder", path: ROOT }; render(); blurIn(root); });
+
   sidebar.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-deck],[data-deck-act],[data-slide],[data-sfolder]");
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sfolder],[data-deck]");
     if (!b || !root.isConnected) return;
-    if (b.dataset.deckAct === "new") void createDeck();
-    else if (b.dataset.deckAct === "new-folder") void createDeckFolder();
-    else if (b.dataset.sfolder) {
+    if (b.dataset.sfolder) {
       const p = b.dataset.sfolder;
       if (expanded.has(p)) expanded.delete(p); else expanded.add(p);
-      paintSidebar();
-    } else if (b.dataset.deck) void openDeck(b.dataset.deck);
-    else if (b.dataset.slide !== undefined) { index = Number(b.dataset.slide); mode = "present"; render(); }
+      selection = { kind: "folder", path: p };
+      render();
+      blurIn(root);
+    } else if (b.dataset.deck) {
+      void openDeck(b.dataset.deck);
+    }
   };
 
-  const first = firstNote(findRoot(host.tree()));
-  if (first && !activePath) void openDeck(first.path);
-  else render();
+  const first = firstNote(findDir(host.tree(), ROOT));
+  if (selection.kind === "folder" && first) {
+    if (first.path.split("/").length > 2) expanded.add(first.path.split("/").slice(0, -1).join("/"));
+    void openDeck(first.path);
+  } else if (selection.kind === "deck") {
+    void openDeck(selection.path);
+  } else {
+    render();
+  }
 }

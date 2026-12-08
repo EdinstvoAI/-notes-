@@ -1,7 +1,6 @@
-// Раздел «доски» (beta) — холст в стиле FigJam со страницами, хранится в Markdown (`доски/*.md`).
-// Нижняя стеклянная панель инструментов 1:1 по референсу Единство UI (885:129395):
-// курсор/рука, карандаш/фломастер/маркер/ластик/стикеры в держателях, фигуры/текст, таблица/комментарий.
-// Стикеры на холсте — плоские, без стекла.
+// Раздел «доски» (beta) — структура 1:1 с Заметками из Figma (дерево папок слева, обзор с карточками папок
+// и «новой папкой», кнопка создания справа сверху). Страницы доски — внутри зоны самого холста.
+// Хранение — обычные Markdown-файлы (`доски/**/*.md`). Нижняя стеклянная панель — по 885:129395.
 
 import type { Api, Folder, Note } from "./api";
 import { icon } from "./icons";
@@ -46,14 +45,17 @@ export interface BoardsHost {
   tree(): Folder | null;
   reload(): Promise<void>;
   onCrumb(text: string): void;
+  onAction(fn: () => void): void;
+  onCrumbClick(fn: () => void): void;
 }
 
-const FOLDER = "доски";
+const ROOT = "доски";
 const STICKY_COLORS = ["#FFE4DE", "#FFF3C4", "#DDF3E4", "#E2EEFF"];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const uid = () => Math.random().toString(36).slice(2, 9);
 
-/** Объёмные SVG-инструменты нижней панели по референсу 885:129395. */
+const FOLDER_SHAPE = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="currentColor" d="M20 0h42c6 0 11 3 14 8l6 10c2 3 6 5 10 5h72c11 0 20 9 20 20v70c0 11-9 20-20 20H20c-11 0-20-9-20-20V20C0 9 9 0 20 0Z"/></svg>`;
+
 const TOOL_ART = {
   pen: `<svg viewBox="0 0 38 56" fill="none">
     <ellipse cx="19" cy="24" rx="14" ry="5" fill="#EBEBEF"/>
@@ -94,16 +96,13 @@ const TOOL_ART = {
   </svg>`,
 };
 
-/** Разбор Markdown-файла доски (поддерживает и старый формат без pages, и многостраничный). */
 export function parseBoardMarkdown(md: string, fallbackTitle: string): BoardDoc {
   const heading = md.match(/^#\s+(.+)$/m)?.[1]?.trim() || fallbackTitle;
   const fenced = md.match(/```board\s*\n([\s\S]*?)```/);
   if (fenced) {
     try {
       const data = JSON.parse(fenced[1]) as { title?: string; pages?: BoardPage[]; items?: BoardItem[]; strokes?: BoardStroke[] };
-      if (Array.isArray(data.pages) && data.pages.length) {
-        return { title: data.title || heading, pages: data.pages };
-      }
+      if (Array.isArray(data.pages) && data.pages.length) return { title: data.title || heading, pages: data.pages };
       return {
         title: data.title || heading,
         pages: [{ id: "p1", name: "страница 1", items: Array.isArray(data.items) ? data.items : [], strokes: Array.isArray(data.strokes) ? data.strokes : [] }],
@@ -113,7 +112,6 @@ export function parseBoardMarkdown(md: string, fallbackTitle: string): BoardDoc 
   return { title: heading, pages: [{ id: "p1", name: "страница 1", items: [], strokes: [] }] };
 }
 
-/** Сохранение многостраничной доски в чистый Markdown. */
 export function serializeBoardMarkdown(doc: BoardDoc): string {
   const lines = [`# ${doc.title}`, ""];
   for (const p of doc.pages) {
@@ -129,13 +127,35 @@ export function serializeBoardMarkdown(doc: BoardDoc): string {
   return lines.join("\n");
 }
 
-function collectBoards(folder: Folder | null): Note[] {
-  if (!folder) return [];
-  const dir = folder.folders.find((f) => f.name.toLowerCase() === FOLDER);
-  return dir ? dir.notes : [];
+function plural(n: number, one: string, few: string, many: string) {
+  const t = n % 100;
+  if (t >= 11 && t <= 14) return `${n} ${many}`;
+  const d = n % 10;
+  return `${n} ${d === 1 ? one : d >= 2 && d <= 4 ? few : many}`;
 }
 
-let activePath: string | null = null;
+function findDir(root: Folder | null, path: string): Folder | null {
+  if (!root) return null;
+  const base = root.folders.find((f) => f.name.toLowerCase() === ROOT);
+  if (!base) return null;
+  if (!path || path === base.path) return base;
+  const walk = (f: Folder): Folder | null => {
+    if (f.path === path) return f;
+    for (const c of f.folders) { const h = walk(c); if (h) return h; }
+    return null;
+  };
+  return walk(base);
+}
+
+function firstNote(f: Folder | null): Note | null {
+  if (!f) return null;
+  if (f.notes.length) return f.notes[0];
+  for (const c of f.folders) { const h = firstNote(c); if (h) return h; }
+  return null;
+}
+
+let selection: { kind: "folder"; path: string } | { kind: "board"; path: string } = { kind: "folder", path: ROOT };
+const expanded = new Set<string>();
 
 export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: BoardsHost) {
   let tool: BoardTool = "cursor";
@@ -149,8 +169,8 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         id: "p1",
         name: "страница 1",
         items: [
-          { id: "s1", kind: "sticky", x: 120, y: 110, w: 190, h: 130, text: "главный сценарий\nв markdown", color: STICKY_COLORS[0] },
-          { id: "s2", kind: "shape", x: 370, y: 125, w: 200, h: 100, text: "хранилище .md" },
+          { id: "s1", kind: "sticky", x: 120, y: 120, w: 190, h: 130, text: "главный сценарий\nв markdown", color: STICKY_COLORS[0] },
+          { id: "s2", kind: "shape", x: 370, y: 135, w: 200, h: 100, text: "хранилище .md" },
         ],
         strokes: [],
       },
@@ -164,25 +184,36 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
 
   const scheduleSave = () => {
     dirty = true;
-    if (!activePath) return;
+    if (selection.kind !== "board") return;
+    const target = selection.path;
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
       saveTimer = null;
-      if (!activePath || !dirty) return;
+      if (!dirty) return;
       dirty = false;
-      await host.backend.write(activePath, serializeBoardMarkdown(doc)).catch(() => {});
+      await host.backend.write(target, serializeBoardMarkdown(doc)).catch(() => {});
     }, 500);
   };
 
+  /** Чистое дерево папок и досок слева — 1:1 с Заметками, без лишних строк и разграничителей. */
+  function treeHTML(f: Folder | null, depth = 0): string {
+    if (!f) return "";
+    const pad = 8 + depth * 16;
+    let html = "";
+    for (const c of f.folders) {
+      const sel = selection.kind === "folder" && selection.path === c.path;
+      html += `<button class="row${sel ? " selected" : ""}" style="padding-left:${pad}px" data-bfolder="${esc(c.path)}">${icon("folder")}<span>${esc(c.name)}</span></button>`;
+      if (expanded.has(c.path)) html += treeHTML(c, depth + 1);
+    }
+    for (const n of f.notes) {
+      const sel = selection.kind === "board" && selection.path === n.path;
+      html += `<button class="row${sel ? " selected" : ""}" style="padding-left:${pad}px" data-board="${esc(n.path)}">${icon("board")}<span>${esc(n.title)}</span></button>`;
+    }
+    return html;
+  }
+
   function paintSidebar() {
-    const list = collectBoards(host.tree());
-    sidebar.innerHTML = `
-      ${list.map((n) => `<button class="row${activePath === n.path ? " selected" : ""}" style="padding-left:8px" data-board="${esc(n.path)}">${icon("board")}<span>${esc(n.title)}</span></button>`).join("")}
-      <button class="row quiet-row" style="padding-left:8px" data-board-act="new">${icon("plus")}<span>новая доска</span></button>
-      <hr class="pins-line" />
-      <div class="beta-head"><span>страницы</span><em class="beta-tag">beta</em></div>
-      ${doc.pages.map((p, i) => `<button class="row${i === pageIdx ? " selected" : ""}" style="padding-left:8px" data-bpage="${i}">${icon("file")}<span>${esc(p.name)}</span></button>`).join("")}
-      <button class="row quiet-row" style="padding-left:8px" data-board-act="new-page">${icon("plus")}<span>новая страница</span></button>`;
+    sidebar.innerHTML = treeHTML(findDir(host.tree(), ROOT));
   }
 
   function strokePath(pts: [number, number][]): string {
@@ -206,13 +237,11 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     world.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
     if (zoomLabel) zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
 
-    svg.innerHTML = p.strokes
-      .map((s) => {
-        const w = s.kind === "marker" ? 16 : s.kind === "fineliner" ? 4 : 2;
-        const op = s.kind === "marker" ? 0.36 : 0.92;
-        return `<path data-stroke="${esc(s.id)}" d="${strokePath(s.points)}" fill="none" stroke="${esc(s.color)}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      })
-      .join("");
+    svg.innerHTML = p.strokes.map((s) => {
+      const w = s.kind === "marker" ? 16 : s.kind === "fineliner" ? 4 : 2;
+      const op = s.kind === "marker" ? 0.36 : 0.92;
+      return `<path data-stroke="${esc(s.id)}" d="${strokePath(s.points)}" fill="none" stroke="${esc(s.color)}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }).join("");
 
     itemsLayer.innerHTML = p.items.map((it) => {
       const style = `left:${it.x}px;top:${it.y}px;width:${it.w}px;min-height:${it.h}px;${it.color ? `background:${esc(it.color)};` : ""}`;
@@ -230,16 +259,47 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   function paintToolbar() {
-    root.querySelectorAll<HTMLElement>("[data-tool]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tool === tool);
-    });
+    root.querySelectorAll<HTMLElement>("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
   }
 
-  function render() {
-    host.onCrumb(`${doc.title} / ${curPage().name}`);
+  function renderOverview(folder: Folder | null) {
+    const isRoot = !folder || folder.path === ROOT;
+    const title = isRoot ? "все доски" : folder.name;
+    const folders = folder?.folders ?? [];
+    const notes = folder?.notes ?? [];
+    const total = folder?.note_count ?? 0;
+    host.onCrumb(isRoot ? "все доски" : folder.path.replace(/^доски\//, "").replaceAll("/", " / "));
+    paintSidebar();
+    root.innerHTML = `<div class="overview">
+      <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
+      <p class="counts">${plural(folders.length, "папка", "папки", "папок")} | ${plural(total, "доска", "доски", "досок")}</p>
+      <div class="cards">
+        ${folders.map((c) => `<button class="card" data-open-bfolder="${esc(c.path)}">${FOLDER_SHAPE}<b>${esc(c.name)}</b><small>${plural(c.note_count, "доска", "доски", "досок")}</small></button>`).join("")}
+        <button class="card new-card" data-new-bfolder="${esc(folder?.path || ROOT)}">${FOLDER_SHAPE}${icon("plus", 24)}<b>новая папка</b></button>
+      </div>
+      ${notes.length ? `<h2 class="list-title">${isRoot ? "без папки" : "доски"}</h2>` + notes.map((n) =>
+        `<button class="note-row" data-open-board="${esc(n.path)}">${icon("board")}<span>${esc(n.title)}</span></button>`).join("") : ""}
+    </div>`;
+    root.onclick = (e) => {
+      const f = (e.target as HTMLElement).closest<HTMLElement>("[data-open-bfolder]");
+      if (f) { selection = { kind: "folder", path: f.dataset.openBfolder! }; expanded.add(selection.path); render(); blurIn(root); return; }
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-open-board]");
+      if (b) { void openBoard(b.dataset.openBoard!); return; }
+      const nf = (e.target as HTMLElement).closest<HTMLElement>("[data-new-bfolder]");
+      if (nf) { void createBoardFolder(nf.dataset.newBfolder!); }
+    };
+  }
+
+  function renderBoard() {
+    const rel = selection.kind === "board" ? selection.path.replace(/^доски\//, "").replace(/\.md$/i, "").replaceAll("/", " / ") : doc.title;
+    host.onCrumb(rel);
     paintSidebar();
     root.innerHTML = `
       <div class="board-root">
+        <div class="board-pages" role="tablist" aria-label="страницы доски">
+          ${doc.pages.map((p, i) => `<button class="tab${i === pageIdx ? " active" : ""}" data-bpage="${i}"><span>${esc(p.name)}</span></button>`).join("")}
+          <button class="board-page-add" data-bpage-add title="новая страница">${icon("plus", 12)}</button>
+        </div>
         <div class="board-zoom">
           <button class="icon-button" data-zoom="out" title="отдалить">−</button>
           <span class="board-zoom-val">100%</span>
@@ -278,6 +338,11 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     bindStage();
   }
 
+  function render() {
+    if (selection.kind === "folder") renderOverview(findDir(host.tree(), selection.path));
+    else renderBoard();
+  }
+
   function toWorld(stage: HTMLElement, clientX: number, clientY: number): [number, number] {
     const r = stage.getBoundingClientRect();
     return [(clientX - r.left - pan.x) / zoom, (clientY - r.top - pan.y) / zoom];
@@ -286,7 +351,17 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   function bindStage() {
     const stage = root.querySelector<HTMLElement>(".board-stage")!;
 
-    root.addEventListener("click", (e) => {
+    root.onclick = (e) => {
+      const bp = (e.target as HTMLElement).closest<HTMLElement>("[data-bpage]");
+      if (bp) { pageIdx = Number(bp.dataset.bpage); pan = { x: 0, y: 0 }; zoom = 1; renderBoard(); return; }
+      if ((e.target as HTMLElement).closest("[data-bpage-add]")) {
+        doc.pages.push({ id: uid(), name: `страница ${doc.pages.length + 1}`, items: [], strokes: [] });
+        pageIdx = doc.pages.length - 1;
+        pan = { x: 0, y: 0 }; zoom = 1;
+        renderBoard();
+        scheduleSave();
+        return;
+      }
       const t = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
       if (t) { tool = t.dataset.tool as BoardTool; stage.dataset.tool = tool; paintToolbar(); return; }
       const z = (e.target as HTMLElement).closest<HTMLElement>("[data-zoom]");
@@ -298,21 +373,13 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         return;
       }
       const del = (e.target as HTMLElement).closest<HTMLElement>("[data-del]");
-      if (del) {
-        curPage().items = curPage().items.filter((i) => i.id !== del.dataset.del);
-        paintCanvas();
-        scheduleSave();
-      }
-    });
+      if (del) { curPage().items = curPage().items.filter((i) => i.id !== del.dataset.del); paintCanvas(); scheduleSave(); }
+    };
 
     stage.addEventListener("wheel", (e) => {
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) {
-        zoom = Math.min(2.5, Math.max(0.4, +(zoom * (e.deltaY > 0 ? 0.92 : 1.08)).toFixed(2)));
-      } else {
-        pan.x -= e.deltaX;
-        pan.y -= e.deltaY;
-      }
+      if (e.ctrlKey || e.metaKey) zoom = Math.min(2.5, Math.max(0.4, +(zoom * (e.deltaY > 0 ? 0.92 : 1.08)).toFixed(2)));
+      else { pan.x -= e.deltaX; pan.y -= e.deltaY; }
       paintCanvas();
     }, { passive: false });
 
@@ -334,10 +401,8 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     });
 
     stage.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      if ((e.target as HTMLElement).closest(".board-inline-edit, .board-item-del")) return;
+      if (e.button !== 0 || (e.target as HTMLElement).closest(".board-inline-edit, .board-item-del")) return;
       const p = curPage();
-
       const box = (e.target as HTMLElement).closest<HTMLElement>(".board-item");
       if (tool === "cursor" && box) {
         const item = p.items.find((i) => i.id === box.dataset.item);
@@ -354,7 +419,6 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         addEventListener("pointerup", up);
         return;
       }
-
       if (tool === "hand" || (tool === "cursor" && !box)) {
         const startX = e.clientX, startY = e.clientY, ox = pan.x, oy = pan.y;
         const move = (me: PointerEvent) => { pan.x = ox + (me.clientX - startX); pan.y = oy + (me.clientY - startY); paintCanvas(); };
@@ -363,16 +427,13 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         addEventListener("pointerup", up);
         return;
       }
-
       const [wx, wy] = toWorld(stage, e.clientX, e.clientY);
-
       if (tool === "eraser") {
         const before = p.strokes.length;
         p.strokes = p.strokes.filter((s) => !s.points.some(([px, py]) => Math.hypot(px - wx, py - wy) < 22));
         if (p.strokes.length !== before) { paintCanvas(); scheduleSave(); }
         return;
       }
-
       if (tool === "pen" || tool === "fineliner" || tool === "marker") {
         const color = tool === "marker" ? "#FFB84D" : tool === "fineliner" ? "#E54D33" : "#1D1D1F";
         const stroke: BoardStroke = { id: uid(), kind: tool, color, points: [[wx, wy]] };
@@ -384,7 +445,6 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         addEventListener("pointerup", up);
         return;
       }
-
       const defaults: Record<BoardItem["kind"], Partial<BoardItem>> = {
         sticky: { w: 184, h: 128, text: "новый стикер", color: STICKY_COLORS[p.items.length % STICKY_COLORS.length] },
         shape: { w: 180, h: 96, text: "блок схемы" },
@@ -403,52 +463,63 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   async function openBoard(path: string) {
-    activePath = path;
+    selection = { kind: "board", path };
     const raw = await host.backend.read(path).catch(() => "");
     const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "доска";
     doc = parseBoardMarkdown(raw, title);
     pageIdx = 0;
     pan = { x: 0, y: 0 };
     zoom = 1;
-    render();
+    renderBoard();
     blurIn(root);
   }
 
   async function createBoard() {
-    try { await host.backend.createFolder("", FOLDER); } catch { /* папка уже есть */ }
-    const path = await host.backend.create(FOLDER, "новая доска");
+    const folder = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
+    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    const path = await host.backend.create(folder, "новая доска");
     const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "новая доска";
     const fresh: BoardDoc = {
       title,
-      pages: [{ id: "p1", name: "страница 1", items: [{ id: uid(), kind: "sticky", x: 120, y: 110, w: 190, h: 130, text: "первая мысль", color: STICKY_COLORS[0] }], strokes: [] }],
+      pages: [{ id: "p1", name: "страница 1", items: [{ id: uid(), kind: "sticky", x: 120, y: 120, w: 190, h: 130, text: "первая мысль", color: STICKY_COLORS[0] }], strokes: [] }],
     };
     await host.backend.write(path, serializeBoardMarkdown(fresh));
     await host.reload();
     await openBoard(path);
   }
 
+  async function createBoardFolder(parent: string) {
+    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    const created = await host.backend.createFolder(parent || ROOT, "новая папка");
+    expanded.add(created);
+    await host.reload();
+    render();
+  }
+
+  host.onAction(() => void createBoard());
+  host.onCrumbClick(() => { selection = { kind: "folder", path: ROOT }; render(); blurIn(root); });
+
   sidebar.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-board],[data-board-act],[data-bpage]");
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-bfolder],[data-board]");
     if (!b || !root.isConnected) return;
-    if (b.dataset.boardAct === "new") void createBoard();
-    else if (b.dataset.boardAct === "new-page") {
-      doc.pages.push({ id: uid(), name: `страница ${doc.pages.length + 1}`, items: [], strokes: [] });
-      pageIdx = doc.pages.length - 1;
-      pan = { x: 0, y: 0 };
-      zoom = 1;
+    if (b.dataset.bfolder) {
+      const p = b.dataset.bfolder;
+      if (expanded.has(p)) expanded.delete(p); else expanded.add(p);
+      selection = { kind: "folder", path: p };
       render();
-      scheduleSave();
-    } else if (b.dataset.bpage !== undefined) {
-      pageIdx = Number(b.dataset.bpage);
-      pan = { x: 0, y: 0 };
-      zoom = 1;
-      render();
-    } else if (b.dataset.board) void openBoard(b.dataset.board);
+      blurIn(root);
+    } else if (b.dataset.board) {
+      void openBoard(b.dataset.board);
+    }
   };
 
-  const existing = collectBoards(host.tree());
-  if (existing.length && (!activePath || !existing.some((n) => n.path === activePath))) {
-    void openBoard(existing[0].path);
+  const base = findDir(host.tree(), ROOT);
+  const first = firstNote(base);
+  if (selection.kind === "folder" && first) {
+    if (first.path.split("/").length > 2) expanded.add(first.path.split("/").slice(0, -1).join("/"));
+    void openBoard(first.path);
+  } else if (selection.kind === "board") {
+    void openBoard(selection.path);
   } else {
     render();
   }
