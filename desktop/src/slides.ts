@@ -200,8 +200,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     paintSidebar();
     root.innerHTML = `
       <div class="slides-root">
-        <div class="slides-head">
-          <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
+        <div class="slides-top">
           <div class="slides-controls">
             <div class="cal-modes">
               <button class="cal-mode${mode === "present" ? " on" : ""}" data-smode="present">показ</button>
@@ -211,6 +210,9 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
             <span class="slides-counter">${index + 1} / ${list.length}</span>
             <button class="icon-button" data-snav="next" title="вперёд">${icon("chevronRight")}</button>
           </div>
+        </div>
+        <div class="slides-head">
+          <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
         </div>
         ${mode === "present"
           ? `<div class="slide-stage"><article class="slide-card layout-${slideLayout(list[index])}${dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : " blur-in"}">${renderSlideHTML(list[index])}</article></div>`

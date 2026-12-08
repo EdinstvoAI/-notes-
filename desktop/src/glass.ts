@@ -3,12 +3,17 @@
 import { attachGlass, type GlassOptions } from "@edinstvo/glass";
 
 const selector = [
-  ".topbar .group", ".sidebar-sheet", ".sheet", ".crumb", ".search-panel", ".menu", ".cal-draft",
+  ".topbar .group", ".crumb", ".search-panel", ".menu", ".cal-draft",
   ".unlock-sheet", ".pin-card", ".toast", ".board-card", ".hover-hint", ".tray",
   ".cal-modes", ".new-task", ".outline-pill", ".board-dock-group",
   ".board-pages .tab", ".board-page-add", ".board-zoom",
-  ".side-quick-btn", ".tab.active", ".row.selected", ".slide-thumb.active",
+  ".side-quick-btn", ".tab", ".row.selected", ".icon-button:not(.board-zoom .icon-button)", ".slide-thumb.active", ".slide-thumb-add",
   ".pill:not(.primary-pill):not(.danger)",
+].join(",");
+const controlSelector = [
+  ".crumb", ".cal-modes", ".new-task", ".pill", ".outline-pill", ".side-quick-btn",
+  ".tab", ".row.selected", ".icon-button", ".slide-thumb.active", ".slide-thumb-add",
+  ".board-pages .tab", ".board-page-add", ".board-zoom", ".board-dock-group",
 ].join(",");
 type Surface = ReturnType<typeof attachGlass>;
 const surfaces = new Map<HTMLElement, { surface: Surface; canvas: HTMLCanvasElement }>();
@@ -33,19 +38,19 @@ function options(host: HTMLElement): GlassOptions {
   // Шапка преломляет настоящие планки, лист — цвет страницы; всплывающие поверхности находят свой фон сами.
   const isHeader = host.matches(".topbar .group, .board-dock-group, .board-pages .tab, .board-page-add, .board-zoom");
   const isSheet = host.matches(".sidebar-sheet, .sheet, .unlock-sheet");
-  const isFlat = host.matches(".crumb, .cal-modes, .new-task, .pill, .outline-pill, .side-quick-btn, .tab.active, .row.selected, .slide-thumb.active");
+  const isControl = host.matches(".crumb, .cal-modes, .new-task, .pill, .outline-pill, .side-quick-btn, .tab, .row.selected, .icon-button, .slide-thumb");
   const isPin = host.matches(".pin-card");
   const slats = host.closest(".topbar") ? document.querySelector<HTMLCanvasElement>("#app > .slats") : null;
   return {
-    source: slats ?? (isSheet ? paintPageColor() : "auto"),
+    source: slats ?? (isSheet || isControl || isHeader ? paintPageColor() : "auto"),
     live: false,
     motion: still,
     material: isHeader
-      ? { frost: 0.28, refraction: 0.35, depth: 5, rim: 0.45, bloom: 0.12, lift: 0.03, transparency: 0.78, tint: "auto" }
-      : isFlat
-        ? { frost: 0.35, refraction: 0.2, depth: 3, rim: 0.25, bloom: 0.05, lift: 0, transparency: 0.92, tint: "auto" }
+      ? { frost: 0.28, refraction: 0.35, depth: 5, rim: 0.48, bloom: 0.14, lift: 0.04, transparency: 0.76, tint: "auto" }
+      : isControl
+        ? { frost: 0.32, refraction: 0.32, depth: 5, rim: 0.55, bloom: 0.14, lift: 0.05, transparency: 0.72, tint: "auto" }
         : isSheet
-          ? { frost: 0.55, refraction: 0.25, depth: 4, rim: 0.35, bloom: 0.08, lift: 0.04, transparency: 0.88, tint: "auto" }
+          ? { frost: 0.5, refraction: 0.28, depth: 5, rim: 0.32, bloom: 0.08, lift: 0, transparency: 0.88, tint: "auto" }
           : { frost: 0.65, refraction: 0.3, depth: 6, rim: 0.35, bloom: 0.15, lift: 0.12, tint: isPin ? "#fff" : "auto", transparency: isPin ? 0.1 : 0.85 },
   };
 }
@@ -59,7 +64,7 @@ function sync() {
   for (const [host, entry] of surfaces) {
     if (!host.isConnected || !host.contains(entry.canvas) || !wanted(host)) {
       entry.surface.destroy();
-      host.classList.remove("notes-glass", "glass");
+      host.classList.remove("notes-glass", "notes-glass-ctrl", "glass");
       delete host.dataset.engine;
       surfaces.delete(host);
     }
@@ -67,6 +72,7 @@ function sync() {
   for (const host of document.querySelectorAll<HTMLElement>(selector)) {
     if (surfaces.has(host) || !wanted(host)) continue;
     host.classList.add("notes-glass", "glass");
+    if (host.matches(controlSelector)) host.classList.add("notes-glass-ctrl");
     const surface = attachGlass(host, options(host));
     const canvas = host.querySelector<HTMLCanvasElement>(":scope > canvas")!;
     canvas.classList.add("notes-glass-canvas");
