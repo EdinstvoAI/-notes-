@@ -116,6 +116,9 @@ function firstNote(f: Folder | null): Note | null {
 
 let selection: { kind: "folder"; path: string } | { kind: "deck"; path: string } = { kind: "folder", path: ROOT };
 const expanded = new Set<string>();
+/** Открытые презентации — вкладки сверху, как у заметок. */
+const openDecks: string[] = [];
+const deckName = (p: string) => p.split("/").pop()?.replace(/\.md$/i, "") ?? "презентация";
 
 export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: SlidesHost) {
   let raw = DEMO_DECK;
@@ -195,12 +198,15 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     const list = slides();
     if (index >= list.length) index = list.length - 1;
     if (index < 0) index = 0;
-    const rel = selection.kind === "deck" ? selection.path.replace(/^презентации\//, "").replace(/\.md$/i, "").replaceAll("/", " / ") : title;
-    host.onCrumb(rel);
+    const rel = selection.kind === "deck" ? selection.path : "";
+    host.onCrumb("");
     paintSidebar();
     root.innerHTML = `
       <div class="slides-root">
         <div class="slides-top">
+          <div class="sec-tabs" role="tablist" aria-label="открытые презентации">
+            ${openDecks.map((p) => `<div class="tab${p === rel ? " active" : ""}" data-open-tab="${esc(p)}"><span>${esc(deckName(p))}</span><button class="tab-close" data-close-tab="${esc(p)}" title="закрыть">×</button></div>`).join("")}
+          </div>
           <div class="slides-controls">
             <div class="cal-modes">
               <button class="cal-mode${mode === "present" ? " on" : ""}" data-smode="present">показ</button>
@@ -237,6 +243,10 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     }
 
     root.onclick = (e) => {
+      const close = (e.target as HTMLElement).closest<HTMLElement>("[data-close-tab]");
+      if (close) { closeDeck(close.dataset.closeTab!); return; }
+      const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-open-tab]");
+      if (tab) { if (tab.dataset.openTab !== rel) void openDeck(tab.dataset.openTab!); return; }
       const m = (e.target as HTMLElement).closest<HTMLElement>("[data-smode]");
       if (m) { dir = "none"; mode = m.dataset.smode as "present" | "edit"; renderDeck(); return; }
       const tpl = (e.target as HTMLElement).closest<HTMLElement>("[data-tpl]");
@@ -291,11 +301,21 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
 
   async function openDeck(path: string) {
     selection = { kind: "deck", path };
-    title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "презентация";
+    if (!openDecks.includes(path)) openDecks.push(path);
+    title = deckName(path);
     raw = (await host.backend.read(path).catch(() => "")) || DEMO_DECK;
     index = 0;
     renderDeck();
     blurIn(root);
+  }
+
+  function closeDeck(path: string) {
+    const i = openDecks.indexOf(path);
+    if (i < 0) return;
+    openDecks.splice(i, 1);
+    if (selection.kind === "deck" && selection.path !== path) { renderDeck(); return; }
+    if (openDecks.length) void openDeck(openDecks[Math.min(i, openDecks.length - 1)]);
+    else { selection = { kind: "folder", path: path.split("/").slice(0, -1).join("/") || ROOT }; render(); blurIn(root); }
   }
 
   async function createDeck() {

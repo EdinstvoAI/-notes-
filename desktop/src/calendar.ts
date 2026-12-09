@@ -120,9 +120,9 @@ export function mountCalendar(root: HTMLElement, sidebar: HTMLElement, host: Cal
       <button class="icon-button" data-cal="prev" title="назад">${icon("chevronLeft")}</button>
       <button class="cal-today" data-cal="today">сегодня</button>
       <button class="icon-button" data-cal="next" title="вперёд">${icon("chevronRight")}</button>
-      <button class="icon-button" data-cal="new" title="новая задача">${icon("plus")}</button>
       ${apple?.supported ? "" : `<button class="cal-today" data-cal="ics" title="${os("задачи в Календарь Windows или Outlook: откройте файл .ics", "задачи в Календарь: откройте файл .ics")}">.ics</button>`}
       <div class="cal-modes"><i class="cal-mode-pill"></i>${MODES.map(([m, t]) => `<button class="cal-mode${m === view.mode ? " on" : ""}" data-mode="${m}">${t}</button>`).join("")}</div>
+      <button class="icon-button cal-new" data-cal="new" title="новая задача">${icon("plus")}</button>
     </div>`;
 
   function gridHTML(): string {
@@ -290,7 +290,7 @@ export function mountCalendar(root: HTMLElement, sidebar: HTMLElement, host: Cal
     const was = root.querySelector<HTMLElement>(".cal-mode.on");
     const from = was ? [was.offsetLeft, was.offsetWidth] : null;
     root.innerHTML = `<div class="cal">
-      <header class="cal-head"><div><h1>${title()}</h1><p>${sub}</p></div>${controls()}</header>
+      <header class="cal-head"><h1>${title()}</h1><p>${sub}</p>${controls()}</header>
       <div class="cal-body">${body}</div></div>`;
     renderSidebar();
     // Плашка режима едет от старого к новому: кнопки перерисованы, а она — нет.

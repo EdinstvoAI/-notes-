@@ -374,7 +374,7 @@ function renderActions() {
     state.section === "notes" ? [["microphone", "надиктовать", "dictate"], ["file", "новая заметка из шаблона", "templates"], ["newNote", "новая заметка", "new-note"]]
     : state.section === "tasks" ? [["microphone", "надиктовать", "dictate"], ["plus", "новая задача", "new-task"]]
     : state.section === "video" ? [["plus", "добавить видео или аудио", "add-video"]]
-    : state.section === "calendar" ? [["microphone", "надиктовать", "dictate"]] : [];
+    : [];
   if (state.section === "notes" && state.selection.kind === "note" && prefs.intelligence && intelligenceReady) buttons.unshift(["spark", "кратко", "summary"]);
   actions.innerHTML = buttons.map(([g, help, act]) =>
     `<button class="icon-button" title="${help}" data-act="${act}">${icon(g)}</button>`).join("");
@@ -445,12 +445,12 @@ function mountSection() {
   sectionCrumbClick = null;
   const boards = page.querySelector<HTMLElement>(".boards-root");
   if (boards) mountBoards(boards, sidebar, {
-    backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t),
+    backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
     onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
   });
   const slides = page.querySelector<HTMLElement>(".slides-root");
   if (slides) mountSlides(slides, sidebar, {
-    backend, tree: () => state.tree, reload, onCrumb: (t) => (crumb.textContent = t),
+    backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
     onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
   });
   const sync = page.querySelector<HTMLElement>(".sync-root");
@@ -490,13 +490,23 @@ function renderContent() {
   mountSection();
 }
 
+/** Капсула пути прячется, когда её место занимают вкладки открытого или шапка календаря: одна верхняя строка во всех разделах. */
+function syncCrumbVisibility() {
+  const tabsShown = state.section === "notes" && state.tabs.length > 0;
+  crumb.hidden = tabsShown || state.section === "calendar" || !crumb.textContent;
+}
+function setSectionCrumb(text: string) {
+  crumb.textContent = text;
+  syncCrumbVisibility();
+}
+
 function render() {
   renderNav();
   fitHeader();
   requestAnimationFrame(paintSlats);
+  crumb.textContent = crumbText();
   renderTabs();
   renderSidebar();
-  crumb.textContent = crumbText();
   renderActions();
   renderContent();
 }
@@ -551,6 +561,7 @@ $(".content").prepend(tabsBar);
 function renderTabs() {
   const show = state.section === "notes" && state.tabs.length > 0;
   tabsBar.hidden = !show;
+  syncCrumbVisibility();
   if (!show) return;
   tabsBar.innerHTML = state.tabs.map((p) => {
     const active = state.selection.kind === "note" && state.selection.path === p;

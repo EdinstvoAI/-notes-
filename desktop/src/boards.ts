@@ -156,6 +156,9 @@ function firstNote(f: Folder | null): Note | null {
 
 let selection: { kind: "folder"; path: string } | { kind: "board"; path: string } = { kind: "folder", path: ROOT };
 const expanded = new Set<string>();
+/** Открытые доски — вкладки сверху, как у заметок. */
+const openBoards: string[] = [];
+const boardName = (p: string) => p.split("/").pop()?.replace(/\.md$/i, "") ?? "доска";
 
 export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: BoardsHost) {
   let tool: BoardTool = "cursor";
@@ -206,8 +209,14 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
       if (expanded.has(c.path)) html += treeHTML(c, depth + 1);
     }
     for (const n of f.notes) {
-      const sel = selection.kind === "board" && selection.path === n.path;
-      html += `<button class="row${sel ? " selected" : ""}" style="padding-left:${pad}px" data-board="${esc(n.path)}">${icon("board")}<span>${esc(n.title)}</span></button>`;
+      const open = selection.kind === "board" && selection.path === n.path;
+      html += `<button class="row" style="padding-left:${pad}px" data-board="${esc(n.path)}">${icon("board")}<span>${esc(n.title)}</span></button>`;
+      // Страницы открытой доски — ветками дерева под ней, как заметки в папке.
+      if (open) {
+        const cp = pad + 16;
+        html += doc.pages.map((p, i) => `<button class="row board-page${i === pageIdx ? " selected" : ""}" style="padding-left:${cp}px" data-bpage="${i}">${icon("file")}<span>${esc(p.name)}</span></button>`).join("");
+        html += `<button class="row board-page-add" style="padding-left:${cp}px" data-bpage-add>${icon("plus")}<span>страница</span></button>`;
+      }
     }
     return html;
   }
@@ -296,14 +305,13 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   function renderBoard() {
-    const rel = selection.kind === "board" ? selection.path.replace(/^доски\//, "").replace(/\.md$/i, "").replaceAll("/", " / ") : doc.title;
-    host.onCrumb(rel);
+    const rel = selection.kind === "board" ? selection.path : "";
+    host.onCrumb("");
     paintSidebar();
     root.innerHTML = `
       <div class="board-root">
-        <div class="board-pages" role="tablist" aria-label="страницы доски">
-          ${doc.pages.map((p, i) => `<button class="tab${i === pageIdx ? " active" : ""}" data-bpage="${i}"><span>${esc(p.name)}</span></button>`).join("")}
-          <button class="board-page-add" data-bpage-add title="новая страница">${icon("plus", 12)}</button>
+        <div class="sec-tabs board-tabs" role="tablist" aria-label="открытые доски">
+          ${openBoards.map((p) => `<div class="tab${p === rel ? " active" : ""}" data-open-tab="${esc(p)}"><span>${esc(boardName(p))}</span><button class="tab-close" data-close-tab="${esc(p)}" title="закрыть">×</button></div>`).join("")}
         </div>
         <div class="board-zoom">
           <button class="icon-button" data-zoom="out" title="отдалить">−</button>
@@ -357,16 +365,10 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     const stage = root.querySelector<HTMLElement>(".board-stage")!;
 
     root.onclick = (e) => {
-      const bp = (e.target as HTMLElement).closest<HTMLElement>("[data-bpage]");
-      if (bp) { pageIdx = Number(bp.dataset.bpage); pan = { x: 0, y: 0 }; zoom = 1; renderBoard(); return; }
-      if ((e.target as HTMLElement).closest("[data-bpage-add]")) {
-        doc.pages.push({ id: uid(), name: `страница ${doc.pages.length + 1}`, items: [], strokes: [] });
-        pageIdx = doc.pages.length - 1;
-        pan = { x: 0, y: 0 }; zoom = 1;
-        renderBoard();
-        scheduleSave();
-        return;
-      }
+      const close = (e.target as HTMLElement).closest<HTMLElement>("[data-close-tab]");
+      if (close) { closeBoard(close.dataset.closeTab!); return; }
+      const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-open-tab]");
+      if (tab) { if (selection.kind !== "board" || tab.dataset.openTab !== selection.path) void openBoard(tab.dataset.openTab!); return; }
       const t = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
       if (t) { tool = t.dataset.tool as BoardTool; stage.dataset.tool = tool; paintToolbar(); return; }
       const z = (e.target as HTMLElement).closest<HTMLElement>("[data-zoom]");
@@ -469,6 +471,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
 
   async function openBoard(path: string) {
     selection = { kind: "board", path };
+    if (!openBoards.includes(path)) openBoards.push(path);
     const raw = await host.backend.read(path).catch(() => "");
     const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "доска";
     doc = parseBoardMarkdown(raw, title);
@@ -477,6 +480,15 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     zoom = 1;
     renderBoard();
     blurIn(root);
+  }
+
+  function closeBoard(path: string) {
+    const i = openBoards.indexOf(path);
+    if (i < 0) return;
+    openBoards.splice(i, 1);
+    if (selection.kind === "board" && selection.path !== path) { renderBoard(); return; }
+    if (openBoards.length) void openBoard(openBoards[Math.min(i, openBoards.length - 1)]);
+    else { selection = { kind: "folder", path: path.split("/").slice(0, -1).join("/") || ROOT }; render(); blurIn(root); }
   }
 
   async function createBoard() {
@@ -505,8 +517,17 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   host.onCrumbClick(() => { selection = { kind: "folder", path: ROOT }; render(); blurIn(root); });
 
   sidebar.onclick = (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-bfolder],[data-board],[data-board-act]");
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-bfolder],[data-board],[data-board-act],[data-bpage],[data-bpage-add]");
     if (!b || !root.isConnected) return;
+    if (b.dataset.bpage !== undefined) { pageIdx = Number(b.dataset.bpage); pan = { x: 0, y: 0 }; zoom = 1; renderBoard(); return; }
+    if (b.hasAttribute("data-bpage-add")) {
+      doc.pages.push({ id: uid(), name: `страница ${doc.pages.length + 1}`, items: [], strokes: [] });
+      pageIdx = doc.pages.length - 1;
+      pan = { x: 0, y: 0 }; zoom = 1;
+      renderBoard();
+      scheduleSave();
+      return;
+    }
     if (b.dataset.boardAct === "new-board") { void createBoard(); return; }
     if (b.dataset.boardAct === "new-folder") {
       const parent = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;

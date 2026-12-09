@@ -127,6 +127,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   display: flex; align-items: center; background: rgba(var(--bg), 0.35); color: var(--gray); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; z-index: 3;
   box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.04); }
+.crumb[hidden] { display: none; }
 
 .sidebar { position: absolute; left: 17px; top: 92px; bottom: 0; width: 247px; overflow-y: auto; padding: 14px 10px 20px;
   scrollbar-width: none; }
@@ -234,17 +235,17 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .note-text .md-block-error .md-error-head { font-size: 12px; color: var(--coral); margin-bottom: 8px; }
 .note-text .md-block-error pre { margin: 0; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; opacity: 0.8; }
 
-/* Вкладки заметок: правее капсулы пути (.crumb занимает left:15..295 внутри .content) */
-.tabs { position: absolute; left: 260px; right: 116px; top: 15px; height: 36px; display: flex; gap: 6px; overflow-x: auto;
+/* Вкладки открытого (заметки, доски, презентации) встают на место капсулы пути и такого же размера (36 px).
+   Поля 4/8/12 px вокруг сохраняют внешнюю тень стеклянных капсул при overflow-x: auto. */
+.tabs { position: absolute; left: 7px; right: 130px; top: 11px; height: 52px; padding: 4px 8px 12px; display: flex; gap: 6px; overflow-x: auto;
   scrollbar-width: none; z-index: 3; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
           mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 11px 0 14px; border-radius: 17px;
-  background: rgba(var(--fg), 0.035); box-shadow: inset 0 0 0 1px rgba(var(--fg), 0.04);
+.tab { flex: none; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 15px; border-radius: 100px;
+  background: transparent; box-shadow: none;
   color: var(--gray); transition: background-color .25s var(--smooth), color .25s, box-shadow .25s var(--smooth); }
-.tab:hover { background: rgba(var(--fg), 0.055); color: var(--ink); }
-.tab.active { background: linear-gradient(180deg, rgba(var(--bg), 0.92), rgba(var(--sheet), 0.92));
-  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); color: var(--ink); }
+.tab:hover { background: rgba(var(--fg), 0.035); color: var(--ink); }
+.tab.active { background: rgba(var(--sheet), 0.55); color: var(--ink); }
 .tab span { max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab-close { width: 14px; height: 14px; display: grid; place-items: center; font-size: 13px; line-height: 1; color: var(--gray);
   opacity: 0; transition: opacity .15s; letter-spacing: 0; }
@@ -306,19 +307,21 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— календарь (CalendarScreen на маке) ——— */
 .cal-root { height: 100%; outline: 0; position: relative; }
-.page:has(.cal-root) { overflow: hidden; padding-bottom: 0; }
-.cal { position: relative; height: 100%; display: flex; flex-direction: column; padding: 36px 15px 0 24px; }
-.cal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-right: 48px; }
-.cal-head h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
-.cal-head p { margin-top: 6px; color: var(--gray); }
-.cal-controls { display: flex; align-items: center; gap: 4px; padding-top: 2px; }
-.cal-today { padding: 0 8px; height: 32px; color: rgba(var(--fg), 0.6); }
+.page:has(.cal-root) { overflow: hidden; padding: 0; }
+/* Шапка календаря стоит в верхней строке листа (top 15, высота 36) — на месте капсулы пути, «+» в правом углу. */
+.cal { position: relative; height: 100%; display: flex; flex-direction: column; padding: 15px 15px 0 18px; }
+.cal-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.cal-head h1 { font: 25px/36px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; white-space: nowrap; }
+.cal-head p { color: var(--gray); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cal-controls { display: flex; align-items: center; gap: 3px; margin-left: auto; flex: none; }
+.cal-today { padding: 0 6px; height: 36px; color: rgba(var(--fg), 0.6); }
 .cal-today:hover { color: var(--ink); }
-.cal-controls [data-cal="new"] { margin: 0 8px 0 4px; }
-.cal-modes { display: flex; gap: 2px; padding: 3px; border-radius: 16px; background: rgba(var(--bg), 0.45); box-shadow: inset 0 0 0 1px var(--edge); }
-.cal-mode { height: 21px; padding: 0 10px; border-radius: 11px; color: var(--gray); transition: background-color .25s var(--smooth), color .25s; }
+.cal-controls .cal-modes { margin-left: 4px; }
+.cal-controls .cal-new { margin-left: 6px; }
+.cal-modes { display: flex; gap: 2px; padding: 4px; height: 36px; align-items: center; border-radius: 18px; background: rgba(var(--bg), 0.45); box-shadow: inset 0 0 0 1px var(--edge); }
+.cal-mode { height: 28px; padding: 0 10px; border-radius: 14px; color: var(--gray); transition: background-color .25s var(--smooth), color .25s; }
 .cal-mode.on { background: rgb(var(--bg)); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-.cal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 22px; }
+.cal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 18px; }
 .cal-heads, .cal-allday { display: grid; grid-template-columns: 52px repeat(var(--n), 1fr); }
 .cal-day { padding: 0 6px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .cal-day small { color: var(--gray); font-size: 11px; }
@@ -868,7 +871,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .cal-mode { position: relative; }
 .cal-mode.on { background: rgba(var(--bg), 0.88); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); color: var(--ink); }
 .cal-modes:has(.cal-mode-pill) .cal-mode.on { background: none; box-shadow: none; }
-.cal-mode-pill { position: absolute; left: 0; top: 3px; height: 21px; border-radius: 11px; background: rgb(var(--bg)); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+.cal-mode-pill { position: absolute; left: 0; top: 4px; height: 28px; border-radius: 14px; background: rgb(var(--bg)); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   transition: transform .35s var(--smooth), width .35s var(--smooth); }
 .section { position: relative; }
 .label-out { position: absolute; top: 50%; transform: translateY(-50%); font-style: normal; white-space: nowrap; pointer-events: none; animation: blur-out .35s var(--smooth) forwards; }
@@ -897,7 +900,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .beta-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-style: normal;
   font: 10px/1 "Martian", system-ui; color: var(--coral); background: rgba(229, 77, 51, 0.12); vertical-align: middle; }
 .page:has(.boards-root), .page:has(.slides-root) { overflow: hidden; padding: 0; -webkit-mask-image: none; mask-image: none; }
-.content:has(.boards-root)::before { display: none; }
+.content:has(.boards-root)::before,
+.content:has(.cal-root)::before,
+.content:has(.slides-root)::before { display: none; }
 .boards-root, .board-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
 /* Две компактные кнопки в одну строку сверху сайдбара (Доски / Презентации) */
 .side-quick { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -908,16 +913,16 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .side-quick-btn:hover { transform: scale(1.02); }
 .side-quick-btn .dot { color: var(--ink); }
 
-.board-pages { position: absolute; left: 200px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 390px); overflow-x: auto; scrollbar-width: none; }
-.board-pages::-webkit-scrollbar { display: none; }
-.board-pages .tab { background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); }
-.board-page-add { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center;
-  background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); color: var(--ink); transition: transform .2s var(--smooth); }
-.board-page-add:hover { transform: scale(1.05); }
-.board-zoom { position: absolute; right: 16px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 4px;
-  padding: 2px 6px; height: 34px; border-radius: 17px; background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+/* Верхняя строка досок и презентаций: вкладки открытого слева (на месте капсулы пути), контролы справа — всё высотой 36. */
+.sec-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; padding: 4px 8px 12px; margin: -4px 0 -12px -8px; scrollbar-width: none; }
+.sec-tabs::-webkit-scrollbar { display: none; }
+.board-tabs { position: absolute; left: 15px; right: 300px; top: 15px; z-index: 4; }
+.row.board-page { color: var(--gray); }
+.row.board-page.selected { color: var(--ink); }
+.row.board-page-add { color: var(--gray); opacity: .8; }
+.row.board-page-add:hover { opacity: 1; color: var(--ink); }
+.board-zoom { position: absolute; right: 15px; top: 15px; z-index: 4; display: flex; align-items: center; gap: 4px;
+  padding: 2px 8px; height: 36px; border-radius: 18px; background: rgba(var(--sheet), 0.65); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
   box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(var(--fg), 0.06); }
 .board-zoom .icon-button { width: 26px; height: 26px; background: transparent; box-shadow: none; }
 .board-zoom .icon-button:hover { background: rgba(var(--fg), 0.06); box-shadow: none; }
@@ -973,15 +978,16 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .dock-tool-art.sticky-art { width: 62px; }
 .dock-tool-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
-/* ——— презентации (beta, Markdown-слайды с плавными анимациями; раскладка как во всех разделах) ——— */
-.slides-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; padding: 15px 58px 20px; gap: 12px; }
-.slides-top { display: flex; align-items: center; justify-content: flex-end; min-height: 36px; gap: 8px; }
-.slides-head { width: min(100%, 790px); margin: 0 auto; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+/* ——— презентации (beta): верхняя строка 36 px как во всех разделах, содержимое прижато влево, как в календаре ——— */
+.slides-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; padding: 13px 15px 20px; gap: 14px; }
+.slides-top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; gap: 12px; }
+.slides-head { display: flex; align-items: center; gap: 16px; padding-left: 9px; }
 .slides-head h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; display: flex; align-items: center; gap: 10px; }
-.slides-controls { display: flex; align-items: center; gap: 8px; }
+.slides-controls { display: flex; align-items: center; gap: 6px; flex: none; }
+.slides-controls .cal-modes { margin-right: 6px; }
 .slides-counter { min-width: 40px; text-align: center; font-size: 12px; color: var(--gray); font-variant-numeric: tabular-nums; }
-.slide-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-.slide-card { width: min(100%, 790px); aspect-ratio: 16 / 9; max-height: 100%; padding: 44px 52px; border-radius: 24px;
+.slide-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center start; overflow: hidden; padding-left: 9px; }
+.slide-card { width: min(100%, 900px); aspect-ratio: 16 / 9; max-height: 100%; padding: 44px 52px; border-radius: 24px;
   background: rgb(var(--bg)); border: 1px solid var(--line); box-shadow: none;
   display: flex; flex-direction: column; justify-content: center; gap: 14px; overflow: auto; }
 .slide-card.layout-center { align-items: center; text-align: center; }
@@ -991,8 +997,8 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .slide-card.slide-in-prev { animation: slide-prev .45s var(--smooth); }
 @keyframes slide-next { from { opacity: 0; filter: blur(10px); transform: translateX(28px) scale(.985); } to { opacity: 1; filter: none; transform: none; } }
 @keyframes slide-prev { from { opacity: 0; filter: blur(10px); transform: translateX(-28px) scale(.985); } to { opacity: 1; filter: none; transform: none; } }
-.slide-templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.slide-tpl-btn { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 11px; color: var(--gray);
+.slide-templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-left: 9px; }
+.slide-tpl-btn { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 11px; color: var(--gray);
   background: rgba(var(--fg), 0.04); transition: background-color .2s var(--smooth), color .2s; }
 .slide-tpl-btn:hover { background: rgba(var(--fg), 0.08); color: var(--ink); }
 .slide-img { margin: 4px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
@@ -1006,12 +1012,12 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .slide-card li { position: relative; padding-left: 18px; font-size: 16px; line-height: 1.45; color: var(--ink); }
 .slide-card li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--coral); }
 .slide-card code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; padding: 2px 6px; border-radius: 6px; background: rgba(var(--fg), 0.06); }
-.slide-editor { flex: 1; min-height: 0; width: 100%; padding: 20px 24px; border-radius: 18px; border: 1px solid var(--line);
+.slide-editor { flex: 1; min-height: 0; width: calc(100% - 9px); margin-left: 9px; padding: 20px 24px; border-radius: 18px; border: 1px solid var(--line);
   background: rgba(var(--fg), 0.025); color: var(--ink); font: 14px/1.6 ui-monospace, Consolas, monospace;
   outline: 0; resize: none; user-select: text; }
-.slide-strip { width: min(100%, 790px); margin: 0 auto; display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
+.slide-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 2px 4px 9px; scrollbar-width: none; }
 .slide-strip::-webkit-scrollbar { display: none; }
-.slide-thumb { flex: none; height: 34px; min-width: 112px; max-width: 180px; padding: 0 12px; border-radius: 17px;
+.slide-thumb { flex: none; height: 36px; min-width: 112px; max-width: 180px; padding: 0 14px; border-radius: 18px;
   display: flex; align-items: center; gap: 8px; text-align: left;
   background: transparent; box-shadow: none;
   color: var(--gray); transition: color .2s var(--smooth), background-color .2s var(--smooth), transform .18s var(--smooth); }

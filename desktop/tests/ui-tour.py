@@ -231,6 +231,12 @@ def run_tour(args: argparse.Namespace) -> int:
             page.wait_for_selector(".slides-root", timeout=5000)
             snap(page, "18c-slides", settle_ms=700)
 
+            md_btn = page.locator('[data-smode="edit"]')
+            if md_btn.count():
+                md_btn.click()
+                page.wait_for_selector(".slide-editor", timeout=5000)
+                snap(page, "18d-slides-markdown", settle_ms=500)
+
             # Пароли (сейф)
             page.click('[data-section="safe"]')
             page.wait_for_timeout(600)
