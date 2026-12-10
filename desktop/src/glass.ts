@@ -104,6 +104,11 @@ function followMotion() {
 }
 function startMotion() { motionFrame ||= requestAnimationFrame(followMotion); }
 
+const GEOMETRY_PROPS = new Set(["transform", "translate", "scale", "rotate", "width", "height", "left", "top"]);
+function onTransitionRun(e: TransitionEvent) {
+  if (GEOMETRY_PROPS.has(e.propertyName)) startMotion();
+}
+
 export function startGlass() {
   if (started) return;
   started = true;
@@ -113,7 +118,7 @@ export function startGlass() {
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   new MutationObserver(() => refreshGlass()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refreshGlass);
-  document.body.addEventListener("transitionrun", startMotion);
+  document.body.addEventListener("transitionrun", onTransitionRun);
   document.body.addEventListener("animationstart", startMotion);
   sync();
 }

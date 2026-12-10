@@ -26,3 +26,10 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.gemm-f32]
 opt-level = 3
+
+# Релизная сборка: компактнее (~25–30 МБ вместо 55 МБ) и быстрее за счёт LTO.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = "s"
+panic = "abort"

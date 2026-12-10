@@ -8,25 +8,21 @@ import { lockApi, showUnlock } from "./lock";
 import { blurIn, leaving } from "./motion";
 export type { Note };
 import { icon, type Glyph } from "./icons";
-import { drawSlats } from "./slats";
+import { drawSlats, startLaunchScene } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
 import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
 import { closeSearch, openSearch, searchShown } from "./search";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
-import { mountCalendar } from "./calendar";
-import { mountTasks } from "./tasks";
-import { mountSettings } from "./settings";
-import { addFiles, mountVideo, selectVideo } from "./video";
-import { mountSync } from "./sync";
-import { mountMcp } from "./mcp";
-import { mountSafe } from "./safe";
-import { mountBoards } from "./boards";
-import { mountSlides } from "./slides";
-import { mountWidgets, parseWidgetFile, WIDGETS_ROOT, type WidgetDef } from "./widgets";
-import { openPdfExport } from "./pdf";
+import type { WidgetDef } from "./widgets";
 import { languageFor, setLanguage } from "./i18n";
 import type { Prefs } from "./api";
+
+const WIDGETS_ROOT = "виджеты";
+const exportPdf = async (opts: { title: string; kind: "note" | "slides"; markdown?: string; slides?: { layout: string; html: string }[] }) => {
+  const { openPdfExport } = await import("./pdf");
+  openPdfExport(opts);
+};
 
 type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "widgets" | "safe" | "sync" | "mcp" | "settings";
 type Selection = { kind: "folder"; path: string } | { kind: "note"; path: string } | { kind: "file"; path: string };
@@ -101,9 +97,14 @@ const actions = $(".actions");
 let page = $(".page");
 
 let slatsDark: boolean | null = null;
-function paintSlats() {
+let slatsWidth = 0;
+function paintSlats(force = false) {
+  const w = app.clientWidth;
+  const dark = isDark();
+  if (!w) return;
+  if (!force && slatsDark === dark && slatsWidth === w) return;
   // Смена темы: старые планки гаснут поверх новых за 0,5 с (ThemeCrossfade), а не меняются рывком.
-  if (slatsDark !== null && slatsDark !== isDark() && slats.width) {
+  if (slatsDark !== null && slatsDark !== dark && slats.width) {
     const ghost = document.createElement("canvas");
     ghost.width = slats.width; ghost.height = slats.height;
     ghost.className = "slats slats-out";
@@ -111,8 +112,9 @@ function paintSlats() {
     slats.after(ghost);
     setTimeout(() => ghost.remove(), 500);
   }
-  slatsDark = isDark();
-  drawSlats(slats, app.clientWidth, 92, isDark());
+  slatsDark = dark;
+  slatsWidth = w;
+  drawSlats(slats, w, 92, dark);
   // Капсулы шапки — жидкое стекло поверх только что нарисованных планок (glass.ts).
   requestAnimationFrame(refreshGlass);
 }
@@ -458,44 +460,68 @@ async function mountPreview() {
 function mountSection() {
   void mountPreview();
   const cal = page.querySelector<HTMLElement>(".cal-root");
-  if (cal) mountCalendar(cal, sidebar, { backend, openNote, tasks: visibleTasks });
+  if (cal) void import("./calendar").then(({ mountCalendar }) => { if (cal.isConnected) mountCalendar(cal, sidebar, { backend, openNote, tasks: visibleTasks }); });
   const tasks = page.querySelector<HTMLElement>(".tasks-root");
   const video = page.querySelector<HTMLElement>(".video-root");
-  if (video) void mountVideo(video, sidebar, { openNote, reload, onCrumb: (t) => (crumb.textContent = t), inTauri: backend.inTauri });
+  if (video) void import("./video").then(({ mountVideo }) => { if (video.isConnected) void mountVideo(video, sidebar, { openNote, reload, onCrumb: (t) => (crumb.textContent = t), inTauri: backend.inTauri }); });
   sectionAction = null;
   sectionCrumbClick = null;
   const boards = page.querySelector<HTMLElement>(".boards-root");
-  if (boards) mountBoards(boards, sidebar, {
-    backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
-    onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+  if (boards) void import("./boards").then(({ mountBoards }) => {
+    if (!boards.isConnected) return;
+    mountBoards(boards, sidebar, {
+      backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
+      onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+    });
   });
   const slides = page.querySelector<HTMLElement>(".slides-root");
-  if (slides) mountSlides(slides, sidebar, {
-    backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
-    onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
-    onExportPdf: (title, list) => openPdfExport({ title, kind: "slides", slides: list }),
+  if (slides) void import("./slides").then(({ mountSlides }) => {
+    if (!slides.isConnected) return;
+    mountSlides(slides, sidebar, {
+      backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
+      onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+      onExportPdf: (title, list) => void exportPdf({ title, kind: "slides", slides: list }),
+    });
   });
   const widgets = page.querySelector<HTMLElement>(".widgets-root");
-  if (widgets) mountWidgets(widgets, sidebar, {
-    backend, tree: () => state.tree, reload: async () => { await reload(); await syncWidgetCache(); }, onCrumb: setSectionCrumb,
+  if (widgets) void import("./widgets").then(({ mountWidgets }) => {
+    if (!widgets.isConnected) return;
+    mountWidgets(widgets, sidebar, {
+      backend, tree: () => state.tree, reload: async () => { await reload(); await syncWidgetCache(); }, onCrumb: setSectionCrumb,
+    });
   });
   const sync = page.querySelector<HTMLElement>(".sync-root");
-  if (sync) void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
-    pushNow: async () => { syncError = null; await syncWithGithub(); void refreshSync(); },
-    hasRemote: async () => (await backend.githubStatus()).remote !== null,
-    lastPush: () => prefs.lastSync ?? null,
-    reload: async () => { await reload(); if (state.selection.kind === "note") state.text = await backend.read(state.selection.path).catch(() => ""); } });
+  if (sync) void import("./sync").then(({ mountSync }) => {
+    if (!sync.isConnected) return;
+    void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
+      pushNow: async () => { syncError = null; await syncWithGithub(); void refreshSync(); },
+      hasRemote: async () => (await backend.githubStatus()).remote !== null,
+      lastPush: () => prefs.lastSync ?? null,
+      reload: async () => { await reload(); if (state.selection.kind === "note") state.text = await backend.read(state.selection.path).catch(() => ""); } });
+  });
   const safeRoot = page.querySelector<HTMLElement>(".safe-root");
-  if (safeRoot) void mountSafe(safeRoot, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
-    setPrefs: async (p) => { applyPrefs(p); await backend.setPrefs(p); } });
+  if (safeRoot) void import("./safe").then(({ mountSafe }) => {
+    if (!safeRoot.isConnected) return;
+    void mountSafe(safeRoot, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
+      setPrefs: async (p) => { applyPrefs(p); await backend.setPrefs(p); } });
+  });
   const mcp = page.querySelector<HTMLElement>(".mcp-root");
-  if (mcp) void mountMcp(mcp, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
-    setPrefs: async (p) => { applyPrefs(p); await backend.setPrefs(p); }, folders: () => (state.tree?.folders ?? []).map((f) => f.name) });
+  if (mcp) void import("./mcp").then(({ mountMcp }) => {
+    if (!mcp.isConnected) return;
+    void mountMcp(mcp, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
+      setPrefs: async (p) => { applyPrefs(p); await backend.setPrefs(p); }, folders: () => (state.tree?.folders ?? []).map((f) => f.name) });
+  });
   const settings = page.querySelector<HTMLElement>(".settings-root");
-  if (settings) void mountSettings(settings, sidebar, { backend, onCrumb: (t) => (crumb.textContent = t), apply: applyPrefs,
-    pickVault: async () => { const tree = await backend.pickVault(); if (tree) { state.tree = tree; state.tabs = []; state.selection = { kind: "folder", path: "" }; await reload(); } render(); },
-    ensureFolder, refreshSync, sync: async () => { await syncWithGithub(); await refreshSync(); } });
-  tasksScreen = tasks ? mountTasks(tasks, sidebar, { backend, openNote, tasks: visibleTasks, onFilter: (t) => (crumb.textContent = t), undoable }) : null;
+  if (settings) void import("./settings").then(({ mountSettings }) => {
+    if (!settings.isConnected) return;
+    void mountSettings(settings, sidebar, { backend, onCrumb: (t) => (crumb.textContent = t), apply: applyPrefs,
+      pickVault: async () => { const tree = await backend.pickVault(); if (tree) { state.tree = tree; state.tabs = []; state.selection = { kind: "folder", path: "" }; await reload(); } render(); },
+      ensureFolder, refreshSync, sync: async () => { await syncWithGithub(); await refreshSync(); } });
+  });
+  tasksScreen = null;
+  if (tasks) void import("./tasks").then(({ mountTasks }) => {
+    if (tasks.isConnected) tasksScreen = mountTasks(tasks, sidebar, { backend, openNote, tasks: visibleTasks, onFilter: (t) => (crumb.textContent = t), undoable });
+  });
 }
 
 function renderContent() {
@@ -529,7 +555,6 @@ function setSectionCrumb(text: string) {
 function render() {
   renderNav();
   fitHeader();
-  requestAnimationFrame(paintSlats);
   crumb.textContent = crumbText();
   renderTabs();
   renderSidebar();
@@ -903,7 +928,8 @@ setWidgetResolver((name) => widgetCache.get(name.toLowerCase()));
 async function syncWidgetCache() {
   widgetCache.clear();
   const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === WIDGETS_ROOT);
-  if (!dir) return;
+  if (!dir || !dir.notes.length) return;
+  const { parseWidgetFile } = await import("./widgets");
   for (const n of dir.notes) {
     const md = await backend.read(n.path).catch(() => "");
     widgetCache.set(n.title.toLowerCase(), parseWidgetFile(md, n.title));
@@ -953,7 +979,7 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
     if (!folder) {
       items.push({ label: "Экспорт в PDF…", run: async () => {
         const md = await backend.read(path).catch(() => "");
-        openPdfExport({ title: path.split("/").pop()!.replace(/\.md$/, ""), kind: "note", markdown: md });
+        void exportPdf({ title: path.split("/").pop()!.replace(/\.md$/, ""), kind: "note", markdown: md });
       } });
     }
     if (backend.inTauri) items.push({ label: revealLabel(), run: () => void backend.reveal(path) });
@@ -1004,7 +1030,7 @@ const dragHost: DragHost = {
   },
   async copyIn(paths, folder) {
     // На экране «видео» перетащенный файл — на расшифровку, а не в папку заметок.
-    if (state.section === "video") { await addFiles(paths); lastKey = ""; render(); return; }
+    if (state.section === "video") { const { addFiles } = await import("./video"); await addFiles(paths); lastKey = ""; render(); return; }
     for (const p of paths) await backend.copyIn(p, folder);
     if (folder) state.expanded.add(folder);
     await reload();
@@ -1023,7 +1049,7 @@ window.addEventListener("keydown", (e) => {
   if (e.shiftKey && e.key.toLowerCase() === "e" && state.section === "notes" && state.selection.kind === "note") {
     e.preventDefault();
     const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
-    openPdfExport({ title: t, kind: "note", markdown: state.text });
+    void exportPdf({ title: t, kind: "note", markdown: state.text });
     return;
   }
   if (e.key.toLowerCase() === "w" && state.selection.kind === "note") { e.preventDefault(); closeTab(state.selection.path); return; }
@@ -1032,6 +1058,7 @@ window.addEventListener("keydown", (e) => {
 
 // ——— старт ———
 async function openVideo(id: string) {
+  const { selectVideo } = await import("./video");
   selectVideo(id);
   state.section = "video";
   lastKey = "";
@@ -1040,39 +1067,58 @@ async function openVideo(id: string) {
 export const shell = { get backend() { return backend; }, get state() { return state; }, openNote, openVideo, app };
 (async () => {
   backend = await api;
-  const os = await backend.os();
-  document.body.classList.add(backend.inTauri ? `tauri-${os}` : "browser");
-  applyPrefs(await backend.prefs());
-  if (backend.inTauri) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    const status = await invoke<{supported: boolean; reason: string | null}>("intelligence_state");
-    intelligenceReady = status.supported && !status.reason;
-  }
+  const params = new URLSearchParams(location.search);
+  const demo = params.get("open");
+  const tourOnboarding = !backend.inTauri && params.get("onboarding") === "1";
+
+  // Параллельный старт всех независимых IPC-запросов (без последовательного водопада).
+  const [osName, loadedPrefs, intel, initialLock, initialTree] = await Promise.all([
+    backend.os(),
+    backend.prefs(),
+    backend.inTauri ? invoke<{ supported: boolean; reason: string | null }>("intelligence_state").catch(() => ({ supported: false, reason: null })) : Promise.resolve({ supported: false, reason: null }),
+    backend.inTauri ? lockApi.state() : Promise.resolve(null),
+    tourOnboarding ? Promise.resolve(null) : backend.lastVault(),
+  ]);
+  document.body.classList.add(backend.inTauri ? `tauri-${osName}` : "browser");
+  applyPrefs(loadedPrefs);
+  intelligenceReady = intel.supported && !intel.reason;
+  state.tree = initialTree;
+
+  // Полная сцена запуска (ONBOARDING.md §0): планки 4→20 + `<notes>` уезжает в шапку + лист выезжает снизу.
+  const wantLaunch = backend.inTauri && !!state.tree && !demo && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const launch = wantLaunch ? startLaunchScene("app") : null;
+  if (launch) app.classList.add("launching");
+
   // Пинкод — до того, как показать заметки (как на маке: экран входа раньше главного).
-  if (backend.inTauri) {
-    const lock = await lockApi.state();
-    if (lock.needs_unlock) await showUnlock(lock);
-    else if (lock.has_pin) await lockApi.seen();
-    // Свернули надолго — при возврате спросить снова (15 минут, как на маке).
+  if (backend.inTauri && initialLock) {
+    if (initialLock.needs_unlock) {
+      if (launch) { await launch.ready; launch.reveal(); }
+      await showUnlock(initialLock);
+    } else if (initialLock.has_pin) {
+      await lockApi.seen();
+    }
+    // Опрос блокировки экрана — только если настроен пинкод (не жжёт IPC каждую секунду впустую).
     let inactiveSince: number | null = null;
     let lastTick = Date.now();
     let checking = false;
-    setInterval(async () => {
-      const now = Date.now(), slept = now - lastTick > 15000;
-      lastTick = now;
-      if (checking || document.querySelector(".unlock")) return;
-      checking = true;
-      try {
-        const locked = await invoke<boolean>("screen_locked");
-        if (locked || slept) {
-          const current = await lockApi.state();
-          if (current.has_pin && !document.querySelector(".unlock")) {
-            await lockApi.force();
-            await showUnlock(current, !locked);
+    if (initialLock.has_pin) {
+      setInterval(async () => {
+        const now = Date.now(), slept = now - lastTick > 15000;
+        lastTick = now;
+        if (checking || document.querySelector(".unlock")) return;
+        checking = true;
+        try {
+          const locked = await invoke<boolean>("screen_locked");
+          if (locked || slept) {
+            const current = await lockApi.state();
+            if (current.has_pin && !document.querySelector(".unlock")) {
+              await lockApi.force();
+              await showUnlock(current, !locked);
+            }
           }
-        }
-      } finally { checking = false; }
-    }, 1000);
+        } finally { checking = false; }
+      }, 1000);
+    }
     addEventListener("blur", () => { inactiveSince = Math.floor(Date.now() / 1000); if (!document.querySelector(".unlock")) void lockApi.seen(); });
     addEventListener("focus", async () => {
       if (inactiveSince === null || document.querySelector(".unlock")) return;
@@ -1081,9 +1127,7 @@ export const shell = { get backend() { return backend; }, get state() { return s
       if (await lockApi.neededOnReturn(since)) await showUnlock(await lockApi.state());
     });
   }
-  const params = new URLSearchParams(location.search);
-  const tourOnboarding = !backend.inTauri && params.get("onboarding") === "1";
-  state.tree = tourOnboarding ? null : await backend.lastVault();
+
   // Первый вход: папки ещё нет — шаги как на маке (в браузере — только по ?onboarding=1 для сквозного тура).
   if (!state.tree && (backend.inTauri || tourOnboarding)) {
     const { runOnboarding } = await import("./onboarding");
@@ -1099,7 +1143,7 @@ export const shell = { get backend() { return backend; }, get state() { return s
     void listen("menu-export-pdf", () => {
       if (state.section === "notes" && state.selection.kind === "note") {
         const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
-        openPdfExport({ title: t, kind: "note", markdown: state.text });
+        void exportPdf({ title: t, kind: "note", markdown: state.text });
       } else if (state.section === "slides") {
         window.dispatchEvent(new CustomEvent("notes-export-pdf"));
       }
@@ -1123,14 +1167,21 @@ export const shell = { get backend() { return backend; }, get state() { return s
       if (state.section === "notes") renderSidebar();
     });
   }
-  const demo = new URLSearchParams(location.search).get("open");
-  const start = backend.inTauri ? await (await import("@tauri-apps/api/core")).invoke<string | null>("debug_section").catch(() => null)
-    : new URLSearchParams(location.search).get("section");
+  const start = backend.inTauri ? await invoke<string | null>("debug_section").catch(() => null) : params.get("section");
   if (start) state.section = start as Section;
   render();
-  paintSlats();
-  requestAnimationFrame(() => app.classList.add("arrived"));
-  if (backend.inTauri && (await (await import("@tauri-apps/api/core")).invoke<boolean>("selftest"))) {
+  paintSlats(true);
+  if (launch && !(initialLock?.needs_unlock)) {
+    await launch.ready;
+    launch.reveal();
+    requestAnimationFrame(() => {
+      app.classList.add("arrived");
+      app.classList.remove("launching");
+    });
+  } else {
+    requestAnimationFrame(() => app.classList.add("arrived"));
+  }
+  if (backend.inTauri && (await invoke<boolean>("selftest"))) {
     const { runSelftest } = await import("./selftest");
     void runSelftest(backend, { openNote, app });
   }
