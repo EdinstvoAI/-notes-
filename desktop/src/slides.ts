@@ -9,7 +9,7 @@ import { icon } from "./icons.ts";
 import { renderLatexMath } from "./math.ts";
 import { showMenu } from "./menu.ts";
 import { blurIn } from "./motion.ts";
-import { parseWidgetFile, WIDGETS_ROOT } from "./widgets.ts";
+import { parseWidgetFile, STARTER_WIDGETS, WIDGETS_ROOT } from "./widgets.ts";
 
 export interface SlidesHost {
   backend: Api;
@@ -249,13 +249,29 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     },
   ];
   const widgetCodes = new Map<string, string>();
+  const widgetMeta: { name: string; description: string }[] = [];
+  let pickerView: "templates" | "widgets" = "templates";
+  let widgetInsertMode: "slide" | "editor" = "slide";
   async function loadWidgetCodes() {
+    widgetCodes.clear();
+    widgetMeta.length = 0;
+    const seen = new Set<string>();
     const dir = host.tree()?.folders.find((f) => f.name.toLowerCase() === WIDGETS_ROOT);
-    if (!dir) return;
-    for (const n of dir.notes) {
-      const md = await host.backend.read(n.path).catch(() => "");
-      const def = parseWidgetFile(md, n.title);
-      widgetCodes.set(n.title.toLowerCase(), def.code);
+    if (dir) {
+      for (const n of dir.notes) {
+        const md = await host.backend.read(n.path).catch(() => "");
+        const def = parseWidgetFile(md, n.title);
+        const key = n.title.toLowerCase();
+        widgetCodes.set(key, def.code);
+        widgetMeta.push({ name: n.title, description: def.description || "локальный виджет" });
+        seen.add(key);
+      }
+    }
+    for (const [k, def] of Object.entries(STARTER_WIDGETS)) {
+      if (!seen.has(k.toLowerCase())) {
+        widgetCodes.set(k.toLowerCase(), def.code);
+        widgetMeta.push({ name: def.name, description: def.description });
+      }
     }
   }
 
@@ -359,15 +375,20 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
               <button class="slide-tpl-btn" data-ins="bullet">пункт</button>
               <button class="slide-tpl-btn" data-ins="table">таблица</button>
               <button class="slide-tpl-btn" data-ins="math">формула</button>
-              <button class="slide-tpl-btn" data-ins="html">html-виджет</button>
+              <button class="slide-tpl-btn" data-ins="widget">виджет</button>
               <button class="slide-tpl-btn" data-ins="quote">цитата</button>
-              <button class="slide-tpl-btn" data-ins="sep">новый слайд ---</button>
             </div><textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
-        ${pickerOpen ? `<div class="slide-picker" role="dialog" aria-label="выбор макета слайда">
-          <div class="slide-picker-head"><span>выберите макет нового слайда</span><button class="quiet-pill" data-picker-close>закрыть</button></div>
-          <div class="slide-picker-grid">
-            ${SLIDE_TEMPLATES.map((t) => `<button class="slide-tpl-card" data-tpl="${t.id}">${t.wire}<span>${t.name}</span></button>`).join("")}
+        ${pickerOpen ? `<div class="slide-picker" role="dialog" aria-label="${pickerView === "widgets" ? "библиотека виджетов" : "выбор макета слайда"}">
+          <div class="slide-picker-head">
+            <span>${pickerView === "widgets" ? "выберите виджет из библиотеки" : "выберите макет нового слайда"}</span>
+            <div>
+              ${pickerView === "widgets" && widgetInsertMode === "slide" ? `<button class="quiet-pill" data-picker-back>назад</button>` : ""}
+              <button class="quiet-pill" data-picker-close>закрыть</button>
+            </div>
           </div>
+          ${pickerView === "widgets"
+            ? `<div class="slide-widget-list">${widgetMeta.map((w) => `<button class="slide-widget-item" data-pick-widget="${esc(w.name)}">${icon("widgets")}<div><b>${esc(w.name)}</b><small>${esc(w.description)}</small></div></button>`).join("")}</div>`
+            : `<div class="slide-picker-grid">${SLIDE_TEMPLATES.map((t) => `<button class="slide-tpl-card" data-tpl="${t.id}">${t.wire}<span>${t.name}</span></button>`).join("")}</div>`}
         </div>` : ""}
         <div class="slide-strip" role="tablist" aria-label="слайды">
           ${list.map((s, i) => {
@@ -395,17 +416,44 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
         host.onExportPdf?.(title, all);
         return;
       }
-      if ((e.target as HTMLElement).closest("[data-picker-close]")) { pickerOpen = false; renderDeck(); return; }
+      if ((e.target as HTMLElement).closest("[data-picker-close]")) { pickerOpen = false; pickerView = "templates"; renderDeck(); return; }
+      if ((e.target as HTMLElement).closest("[data-picker-back]")) { pickerView = "templates"; renderDeck(); return; }
+      const pickW = (e.target as HTMLElement).closest<HTMLElement>("[data-pick-widget]");
+      if (pickW) {
+        const wName = pickW.dataset.pickWidget!;
+        const block = `\`\`\`widget\nname: ${wName}\n\`\`\``;
+        if (widgetInsertMode === "editor" && ed) {
+          const chunk = `\n${block}\n`;
+          const pos = ed.selectionStart ?? raw.length;
+          raw = raw.slice(0, pos) + chunk + raw.slice(ed.selectionEnd ?? pos);
+        } else {
+          raw = `${raw.trimEnd()}\n\n---\n\n## ${wName}\n\n${block}\n`;
+          index = slides().length - 1;
+          dir = "next";
+        }
+        pickerOpen = false;
+        pickerView = "templates";
+        scheduleSave();
+        renderDeck();
+        return;
+      }
       const ins = (e.target as HTMLElement).closest<HTMLElement>("[data-ins]");
       if (ins && ed) {
+        if (ins.dataset.ins === "widget") {
+          void loadWidgetCodes().then(() => {
+            widgetInsertMode = "editor";
+            pickerView = "widgets";
+            pickerOpen = true;
+            renderDeck();
+          });
+          return;
+        }
         const map: Record<string, string> = {
           h2: "\n## заголовок\n",
           bullet: "\n- новый пункт",
           table: "\n| колонка 1 | колонка 2 |\n| --- | --- |\n| значение | значение |\n",
           math: "\n$$\nE = mc^2\n$$\n",
-          html: "\n```html\n<div style=\"padding:12px;border-radius:12px;background:rgba(229,77,51,.1)\">статический блок</div>\n```\n",
           quote: "\n> цитата\n",
-          sep: "\n\n---\n\n## новый слайд\n\n",
         };
         const chunk = map[ins.dataset.ins!] ?? "";
         const pos = ed.selectionStart ?? raw.length;
@@ -418,11 +466,21 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       }
       const tpl = (e.target as HTMLElement).closest<HTMLElement>("[data-tpl]");
       if (tpl) {
+        if (tpl.dataset.tpl === "widget") {
+          void loadWidgetCodes().then(() => {
+            widgetInsertMode = "slide";
+            pickerView = "widgets";
+            pickerOpen = true;
+            renderDeck();
+          });
+          return;
+        }
         const found = SLIDE_TEMPLATES.find((t) => t.id === tpl.dataset.tpl);
         raw = `${raw.trimEnd()}\n\n---\n\n${found?.md ?? "## новый слайд"}\n`;
         index = slides().length - 1;
         dir = "next";
         pickerOpen = false;
+        pickerView = "templates";
         mode = "present";
         scheduleSave();
         renderDeck();
@@ -443,6 +501,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       }
       if ((e.target as HTMLElement).closest("[data-add-slide]")) {
         pickerOpen = !pickerOpen;
+        pickerView = "templates";
         renderDeck();
       }
     };

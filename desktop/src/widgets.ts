@@ -24,7 +24,7 @@ export interface WidgetsHost {
 export const WIDGETS_ROOT = "виджеты";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-const STARTER_WIDGETS: Record<string, WidgetDef> = {
+export const STARTER_WIDGETS: Record<string, WidgetDef> = {
   "калькулятор": {
     name: "калькулятор",
     description: "Быстрый расчёт суммы с сохранением значения в документе",

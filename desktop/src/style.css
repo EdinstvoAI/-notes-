@@ -1101,7 +1101,15 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .slide-editor { flex: 1; min-height: 0; width: calc(100% - 9px); margin-left: 9px; padding: 20px 24px; border-radius: 18px; border: 1px solid var(--line);
   background: rgba(var(--fg), 0.025); color: var(--ink); font: 14px/1.6 ui-monospace, Consolas, monospace;
   outline: 0; resize: none; user-select: text; }
-.slide-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 2px 4px 9px; scrollbar-width: none; }
+.slide-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 56px 4px 9px; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent);
+          mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.slide-widget-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.slide-widget-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; text-align: left;
+  background: rgba(var(--fg), 0.035); border: 1px solid var(--line); transition: border-color .18s, background-color .18s; }
+.slide-widget-item:hover { border-color: var(--coral); background: rgba(var(--fg), 0.06); }
+.slide-widget-item b { display: block; font-size: 13px; font-weight: 500; color: var(--ink); }
+.slide-widget-item small { display: block; font-size: 11px; color: var(--gray); margin-top: 2px; }
 .slide-strip::-webkit-scrollbar { display: none; }
 .slide-thumb { flex: none; height: 36px; min-width: 112px; max-width: 180px; padding: 0 14px; border-radius: 18px;
   display: flex; align-items: center; gap: 8px; text-align: left;
