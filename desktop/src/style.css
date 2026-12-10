@@ -169,21 +169,21 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .page:has(.note), .page:has(.overview-fixed) { overflow: hidden; padding: 0; }
 .note, .overview-fixed { position: relative; width: 100%; height: 100%; padding: 0; }
 .note-head, .overview-head { position: absolute; left: 0; right: 0; top: 0; z-index: 2; pointer-events: none; }
-.note-head { padding: 81px 24px 36px 56px; }
-.overview-head { padding: 87px 24px 32px 56px; }
+.note-head { padding: 81px 24px 52px 56px; }
+.overview-head { padding: 87px 24px 48px 56px; }
 .note-head > *, .overview-head > * { pointer-events: auto; max-width: 824px; }
 .note-head::before, .overview-head::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(to bottom,
     rgb(var(--bg)) 0%,
-    rgba(var(--bg), 0.92) 48%,
-    rgba(var(--bg), 0.62) 76%,
+    rgba(var(--bg), 0.96) 68%,
+    rgba(var(--bg), 0.72) 84%,
     rgba(var(--bg), 0) 100%);
   -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
-          mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%); }
-.note-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 205px 24px 60px 56px; scrollbar-width: none; }
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%); }
+.note-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 215px 24px 60px 56px; scrollbar-width: none; }
 .note-scroll::-webkit-scrollbar, .overview-scroll::-webkit-scrollbar { display: none; }
-.overview-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 175px 24px 60px 56px; scrollbar-width: none; }
+.overview-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 185px 24px 60px 56px; scrollbar-width: none; }
 .overview-fixed .cards { margin-top: 0; }
 .note-title { width: 100%; font: 28px/1.15 "Martian Heading"; letter-spacing: var(--track); color: var(--ink);
   background: none; border: 0; outline: 0; }
