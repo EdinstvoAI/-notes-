@@ -154,9 +154,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
           mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%); }
 .page { position: absolute; inset: 0; overflow-y: auto; padding: 51px 0 60px; scrollbar-width: none;
-  transition: opacity .45s var(--smooth), filter .45s var(--smooth); }
-.page.leaving { opacity: 0; filter: blur(12px); }
-.page.entering { opacity: 0; filter: blur(12px); }
+  transition: opacity .22s var(--smooth), transform .22s var(--smooth); }
+.page.leaving { opacity: 0; transform: translate3d(0, -4px, 0); pointer-events: none; }
+.page.entering { opacity: 0; transform: translate3d(0, 6px, 0); }
 
 .actions { position: absolute; right: 15px; top: 15px; display: flex; gap: 10px; z-index: 3; }
 .icon-button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
@@ -644,20 +644,22 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .group.liquid > .logo, .group.liquid > .search { position: absolute; }
 
 /* Загрузка и шаги первого входа (ONBOARDING.md §0) */
-.loading-scene { position: fixed; inset: 0; z-index: 60; background: rgb(var(--bg)); transition: opacity .6s var(--smooth); }
-.loading-scene canvas { position: absolute; inset: 0; }
+.loading-scene { position: fixed; inset: 0; z-index: 60; background: rgb(var(--bg)); transition: opacity .35s var(--smooth), background-color .4s var(--smooth); }
+.loading-scene canvas { position: absolute; inset: 0; transition: opacity .55s var(--smooth); }
+.loading-scene.app-launch.logo-up { background: transparent; pointer-events: none; }
+.loading-scene.app-launch.logo-up canvas { opacity: 0; }
 .loading-logo { position: absolute; left: 50%; top: 50%; font: 44px "Martian Logo"; font-weight: normal; letter-spacing: -0.05em; color: rgb(var(--fg));
-  transform: translate(-50%, -50%) scale(.92); opacity: 0; filter: blur(8px);
-  transition: opacity 1.4s var(--smooth), transform 1.4s var(--smooth), filter 1.4s var(--smooth), top 1.3s var(--smooth), left 1.3s var(--smooth), font-size 1.3s var(--smooth); }
-.loading-scene.logo-in .loading-logo { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: blur(0); }
-.loading-scene.logo-up .loading-logo { top: 27px; font-size: 15px; }
-.loading-scene.app-launch.logo-up .loading-logo { top: 46px; left: 78px; font-size: 17px; }
+  transform: translate3d(-50%, -50%, 0) scale(.92); opacity: 0; will-change: transform, opacity;
+  transition: opacity .85s var(--smooth), transform .85s var(--smooth); }
+.loading-scene.logo-in .loading-logo { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
+.loading-scene:not(.app-launch).logo-up .loading-logo { top: 27px; font-size: 15px; transition: top 1.3s var(--smooth), font-size 1.3s var(--smooth); }
 .loading-scene.gone { opacity: 0; pointer-events: none; }
-/* Главный экран выезжает снизу при завершении сцены запуска (ONBOARDING.md §0). */
-#app.launching .topbar { opacity: 0; transition: opacity .6s var(--smooth) .7s; }
-#app.launching .sidebar-sheet, #app.launching .content { transform: translateY(100vh); }
-#app .sidebar-sheet, #app .content { transition: transform 1.3s var(--smooth); }
-#app .topbar { transition: opacity .6s var(--smooth); }
+/* Главный экран выезжает снизу при завершении сцены запуска (ONBOARDING.md §0) — без двойного лого. */
+#app.launching .topbar { opacity: 0; }
+#app.logo-flying .topbar .logo { opacity: 0; }
+#app.launching .sidebar-sheet, #app.launching .content { transform: translate3d(0, 100vh, 0); }
+#app.launch-rise .sidebar-sheet, #app.launch-rise .content { transition: transform .85s var(--smooth); }
+#app.launch-rise .topbar { transition: opacity .5s var(--smooth) .3s; }
 /* Подъём листа (phase .steps, 1,3 с): фон и лист едут снизу вместе, поверх сцены загрузки; текст — на 0,35 с позже. */
 .onboarding { opacity: 1; transition: none; }
 .onboarding.leaving { transition: opacity .6s var(--smooth); }

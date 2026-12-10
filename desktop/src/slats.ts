@@ -15,9 +15,9 @@ function palette(dark: boolean) {
 
 let offscreen: HTMLCanvasElement | null = null;
 
-export function drawSlats(canvas: HTMLCanvasElement, width: number, height: number, dark: boolean, slat = SLAT) {
+export function drawSlats(canvas: HTMLCanvasElement, width: number, height: number, dark: boolean, slat = SLAT, fast = false) {
   const SLATW = Math.max(1, slat);
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = fast ? 1 : (window.devicePixelRatio || 1);
   const pw = Math.round(width * ratio);
   const ph = Math.round(height * ratio);
   if (canvas.width !== pw || canvas.height !== ph) {
@@ -88,33 +88,46 @@ export function drawSlats(canvas: HTMLCanvasElement, width: number, height: numb
   }
 }
 
-/** Сцена запуска приложения (ONBOARDING.md §0): планки растут 4 → 20 за 2,4 с, логотип `<notes>`
- *  проявляется (fade + scale), затем уезжает в шапку, пока снизу выезжает основной лист. */
-export function startLaunchScene(mode: "app" | "onboarding" = "app"): { ready: Promise<void>; reveal(): void } {
+/** Сцена запуска приложения (ONBOARDING.md §0): планки растут 4 → 20 за 1,8 с (60 fps), логотип `<notes>`
+ *  проявляется (fade + scale), затем по GPU-transform точно прилетает на место `.topbar .logo` без двойного лого. */
+export function startLaunchScene(mode: "app" | "onboarding" = "app"): { ready: Promise<void>; reveal(targetLogo?: HTMLElement | null, onLanded?: () => void): void } {
   const box = document.createElement("div");
   box.className = `loading-scene${mode === "app" ? " app-launch" : ""}`;
   box.innerHTML = `<canvas></canvas><b class="loading-logo">&lt;notes&gt;</b>`;
   document.body.append(box);
   const canvas = box.querySelector("canvas")!;
+  const logo = box.querySelector<HTMLElement>(".loading-logo")!;
   const dark = document.documentElement.dataset.theme === "dark"
     || (document.documentElement.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   const ease = (x: number) => 1 - Math.pow(1 - x, 3);
+  const duration = 1800;
   const start = performance.now();
   const frame = (now: number) => {
-    const k = Math.min(1, (now - start) / 2400);
-    drawSlats(canvas, innerWidth, innerHeight, dark, 4 + 16 * ease(k));
+    const k = Math.min(1, (now - start) / duration);
+    drawSlats(canvas, innerWidth, innerHeight, dark, 4 + 16 * ease(k), k < 1);
     if (k < 1 && box.isConnected) requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  setTimeout(() => box.classList.add("logo-in"), 400);
+  setTimeout(() => box.classList.add("logo-in"), 260);
 
-  const ready = new Promise<void>((resolve) => setTimeout(resolve, 2400));
-  const reveal = () => {
+  const ready = new Promise<void>((resolve) => setTimeout(resolve, duration));
+  const reveal = (targetLogo?: HTMLElement | null, onLanded?: () => void) => {
+    if (mode === "app" && targetLogo) {
+      const from = logo.getBoundingClientRect();
+      const to = targetLogo.getBoundingClientRect();
+      if (from.width > 0 && to.width > 0) {
+        const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+        const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+        const sc = to.height / from.height;
+        logo.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px), 0) scale(${sc.toFixed(4)})`;
+      }
+    }
     box.classList.add("logo-up");
     setTimeout(() => {
+      onLanded?.();
       box.classList.add("gone");
-      setTimeout(() => box.remove(), 650);
-    }, 1300);
+      setTimeout(() => box.remove(), 420);
+    }, 850);
   };
   return { ready, reveal };
 }

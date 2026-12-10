@@ -535,8 +535,8 @@ function renderContent() {
   next.innerHTML = html;
   old.after(next);
   old.classList.add("leaving");
-  requestAnimationFrame(() => requestAnimationFrame(() => next.classList.remove("entering")));
-  setTimeout(() => old.remove(), 450);
+  requestAnimationFrame(() => next.classList.remove("entering"));
+  setTimeout(() => old.remove(), 240);
   page = next;
   bindEditor();
   mountSection();
@@ -1087,7 +1087,7 @@ export const shell = { get backend() { return backend; }, get state() { return s
   // Полная сцена запуска (ONBOARDING.md §0): планки 4→20 + `<notes>` уезжает в шапку + лист выезжает снизу.
   const wantLaunch = backend.inTauri && !!state.tree && !demo && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const launch = wantLaunch ? startLaunchScene("app") : null;
-  if (launch) app.classList.add("launching");
+  if (launch) app.classList.add("launching", "logo-flying");
 
   // Пинкод — до того, как показать заметки (как на маке: экран входа раньше главного).
   if (backend.inTauri && initialLock) {
@@ -1173,14 +1173,23 @@ export const shell = { get backend() { return backend; }, get state() { return s
   paintSlats(true);
   if (launch && !(initialLock?.needs_unlock)) {
     await launch.ready;
-    launch.reveal();
-    requestAnimationFrame(() => {
-      app.classList.add("arrived");
-      app.classList.remove("launching");
+    app.classList.add("arrived", "launch-rise");
+    const targetLogo = topbar.querySelector<HTMLElement>(".logo");
+    launch.reveal(targetLogo, () => {
+      app.classList.remove("logo-flying");
+      setTimeout(() => app.classList.remove("launch-rise"), 450);
     });
+    requestAnimationFrame(() => app.classList.remove("launching"));
   } else {
+    app.classList.remove("launching", "logo-flying");
     requestAnimationFrame(() => app.classList.add("arrived"));
   }
+  // Тихо прогреваем чанки разделов в фоне после старта — переключение мгновенное без задержки сети/диска.
+  setTimeout(() => {
+    void import("./tasks"); void import("./calendar"); void import("./video");
+    void import("./boards"); void import("./slides"); void import("./widgets");
+    void import("./safe"); void import("./sync"); void import("./mcp"); void import("./settings");
+  }, 2200);
   if (backend.inTauri && (await invoke<boolean>("selftest"))) {
     const { runSelftest } = await import("./selftest");
     void runSelftest(backend, { openNote, app });
