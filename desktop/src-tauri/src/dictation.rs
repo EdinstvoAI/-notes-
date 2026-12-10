@@ -35,6 +35,7 @@ pub enum Event {
 pub struct Dictation {
     recording: Mutex<Option<Recording>>,
     busy: Mutex<bool>,
+    starting: std::sync::atomic::AtomicBool,
     model: Mutex<Option<(String, GigaAm)>>,
 }
 
@@ -51,6 +52,23 @@ pub fn chosen(app: &AppHandle) -> (Model, String) {
     let model = crate::platform::settings::pref_str(app, "speechModel").and_then(|id| Model::from_id(&id)).unwrap_or(Model::GigaAm);
     let lang = crate::platform::settings::pref_str(app, "language").unwrap_or_else(|| "ru".into());
     (model, lang)
+}
+
+/// Разрешение macOS проверяем до открытия CoreAudio: иначе поток мог стартовать без сигнала,
+/// а TCC-запрос зависел от конкретного пути запуска приложения.
+fn ensure_microphone_access() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if crate::platform::microphone::state().access == "authorized" {
+            return Ok(());
+        }
+        if crate::platform::microphone::request() {
+            return Ok(());
+        }
+        return Err("разреши приложению Notes доступ к микрофону в настройках конфиденциальности Mac".into());
+    }
+    #[cfg(not(target_os = "macos"))]
+    { Ok(()) }
 }
 
 pub fn store(app: &AppHandle) -> ModelStore {
@@ -117,13 +135,26 @@ pub fn toggle(app: &AppHandle) {
                 emit(app, Event::Error { message: "модель не скачана: настройки → надиктовка".into() });
                 return;
             }
-            match start(app.clone()) {
-                Ok(rec) => {
-                    *state.recording.lock().unwrap() = Some(rec);
-                    emit(app, Event::Listening);
-                }
-                Err(e) => emit(app, Event::Error { message: e }),
+            if state.starting.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return;
             }
+            let app = app.clone();
+            // TCC может ждать решения человека; не блокируем поток хоткея и окно Notes.
+            std::thread::spawn(move || {
+                let result = ensure_microphone_access().and_then(|()| start(app.clone()));
+                let state = app.state::<Dictation>();
+                match result {
+                    Ok(rec) => {
+                        *state.recording.lock().unwrap() = Some(rec);
+                        state.starting.store(false, std::sync::atomic::Ordering::SeqCst);
+                        emit(&app, Event::Listening);
+                    }
+                    Err(e) => {
+                        state.starting.store(false, std::sync::atomic::Ordering::SeqCst);
+                        emit(&app, Event::Error { message: e });
+                    }
+                }
+            });
         }
     }
 }
@@ -153,7 +184,11 @@ fn start(app: AppHandle) -> Result<Recording, String> {
                 }
                 sink.lock().unwrap().extend(mono);
             };
-            let err = |e| eprintln!("микрофон: {e}");
+            let error_app = app.clone();
+            let err = move |e| {
+                eprintln!("микрофон: {e}");
+                emit(&error_app, Event::Error { message: format!("ошибка записи с микрофона: {e}") });
+            };
             let stream = match config.sample_format() {
                 cpal::SampleFormat::F32 => device.build_input_stream(&config.into(), move |d: &[f32], _| push(d), err, None),
                 cpal::SampleFormat::I16 => device.build_input_stream(&config.into(),
@@ -228,7 +263,7 @@ pub fn recognize(app: AppHandle, samples: Vec<f32>) {
                 }
                 emit(&app, Event::Copied { text });
             }
-            Ok(_) => emit(&app, Event::Idle),
+            Ok(_) => emit(&app, Event::Error { message: "не удалось распознать речь; проверь, что микрофон реагирует на голос, и попробуй ещё раз".into() }),
             Err(e) => emit(&app, Event::Error { message: e }),
         }
     });
