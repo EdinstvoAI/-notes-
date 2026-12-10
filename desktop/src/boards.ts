@@ -683,7 +683,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
 
   async function createBoard() {
     const folder = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
-    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    if (!findDir(host.tree(), ROOT)) { try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ } }
     const path = await host.backend.create(folder, "новая доска");
     const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "новая доска";
     const fresh: BoardDoc = {
@@ -696,7 +696,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   async function createBoardFolder(parent: string) {
-    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    if (!findDir(host.tree(), ROOT)) { try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ } }
     const created = await host.backend.createFolder(parent || ROOT, "новая папка");
     expanded.add(created);
     await host.reload();

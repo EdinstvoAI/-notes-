@@ -536,7 +536,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
 
   async function createDeck() {
     const folder = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
-    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    if (!findDir(host.tree(), ROOT)) { try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ } }
     const path = await host.backend.create(folder, "новая презентация");
     await host.backend.write(path, DEMO_DECK);
     await host.reload();
@@ -544,7 +544,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   }
 
   async function createDeckFolder(parent: string) {
-    try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ }
+    if (!findDir(host.tree(), ROOT)) { try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ } }
     const created = await host.backend.createFolder(parent || ROOT, "новая папка");
     expanded.add(created);
     await host.reload();

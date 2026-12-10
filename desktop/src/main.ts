@@ -346,17 +346,21 @@ const folderSvg = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="cur
 
 function overviewHTML(folder: Folder): string {
   const root = folder.path === "";
-  return `<div class="overview">
-    <h1>${root ? "все заметки" : esc(folder.name)}</h1>
-    <div class="counts">${folder.folders.length} ${plural(folder.folders.length, "папка", "папки", "папок")} | ${folder.note_count} ${plural(folder.note_count, "заметка", "заметки", "заметок")}</div>
-    <div class="cards">${folder.folders.map((f) => `
-      <button class="card" data-folder="${esc(f.path)}">${folderSvg}<b>${esc(f.name)}</b>
-        <small>${f.note_count} ${plural(f.note_count, "заметка", "заметки", "заметок")}</small></button>`).join("")}
-      <button class="card new-card" data-new-folder="${esc(folder.path)}">${folderSvg}${icon("plus", 24)}<b>новая папка</b></button>
+  return `<div class="overview overview-fixed">
+    <header class="overview-head">
+      <h1>${root ? "все заметки" : esc(folder.name)}</h1>
+      <div class="counts">${folder.folders.length} ${plural(folder.folders.length, "папка", "папки", "папок")} | ${folder.note_count} ${plural(folder.note_count, "заметка", "заметки", "заметок")}</div>
+    </header>
+    <div class="overview-scroll">
+      <div class="cards">${folder.folders.map((f) => `
+        <button class="card" data-folder="${esc(f.path)}">${folderSvg}<b>${esc(f.name)}</b>
+          <small>${f.note_count} ${plural(f.note_count, "заметка", "заметки", "заметок")}</small></button>`).join("")}
+        <button class="card new-card" data-new-folder="${esc(folder.path)}">${folderSvg}${icon("plus", 24)}<b>новая папка</b></button>
+      </div>
+      ${folder.notes.length ? `<div class="list-title">${root ? "без папки" : "заметки"}</div>
+        ${folder.notes.map((n: Note) => `<button class="note-row" data-note="${esc(n.path)}">${icon("file")}
+          <span>${esc(n.title)}</span><small>${when(n.modified)}</small></button>`).join("")}` : ""}
     </div>
-    ${folder.notes.length ? `<div class="list-title">${root ? "без папки" : "заметки"}</div>
-      ${folder.notes.map((n: Note) => `<button class="note-row" data-note="${esc(n.path)}">${icon("file")}
-        <span>${esc(n.title)}</span><small>${when(n.modified)}</small></button>`).join("")}` : ""}
   </div>`;
 }
 

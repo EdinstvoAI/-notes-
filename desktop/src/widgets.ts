@@ -234,7 +234,7 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
   }
 
   async function createFromDef(template: WidgetDef) {
-    try { await host.backend.createFolder("", WIDGETS_ROOT); } catch { /* уже есть */ }
+    if (!findWidgetsDir(host.tree())) { try { await host.backend.createFolder("", WIDGETS_ROOT); } catch { /* уже есть */ } }
     const path = await host.backend.create(WIDGETS_ROOT, template.name);
     const createdName = path.split("/").pop()?.replace(/\.md$/i, "") ?? template.name;
     const next: WidgetDef = { ...template, name: createdName };
