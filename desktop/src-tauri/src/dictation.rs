@@ -59,9 +59,6 @@ pub fn chosen(app: &AppHandle) -> (Model, String) {
 fn ensure_microphone_access() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        if crate::platform::microphone::state().access == "authorized" {
-            return Ok(());
-        }
         if crate::platform::microphone::request() {
             return Ok(());
         }
