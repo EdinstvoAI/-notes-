@@ -165,14 +165,33 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .icon-button:hover { transform: scale(1.06); }
 .icon-button .dot { color: var(--ink); }
 
-.note { width: min(660px, calc(100% - 64px)); margin-left: clamp(32px, calc(100% - 700px), 126px); padding-top: 36px; }
+/* Заметка и папки: выровнены влево как все разделы; шапка поверх прокручиваемой области с градиентом и размытием во всю высоту шапки. */
+.page:has(.note), .page:has(.overview-fixed) { overflow: hidden; padding: 0; }
+.note, .overview-fixed { position: relative; width: 100%; height: 100%; padding: 0; }
+.note-head, .overview-head { position: absolute; left: 0; right: 0; top: 0; z-index: 2; pointer-events: none; }
+.note-head { padding: 81px 24px 52px 24px; }
+.overview-head { padding: 87px 24px 48px 24px; }
+.note-head > *, .overview-head > * { pointer-events: auto; max-width: 824px; }
+.note-head::before, .overview-head::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom,
+    rgb(var(--bg)) 0%,
+    rgba(var(--bg), 0.96) 68%,
+    rgba(var(--bg), 0.72) 84%,
+    rgba(var(--bg), 0) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%); }
+.note-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 215px 24px 60px 24px; scrollbar-width: none; }
+.note-scroll::-webkit-scrollbar, .overview-scroll::-webkit-scrollbar { display: none; }
+.overview-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 185px 24px 60px 24px; scrollbar-width: none; }
+.overview-fixed .cards { margin-top: 0; }
 .note-title { width: 100%; font: 28px/1.15 "Martian Heading"; letter-spacing: var(--track); color: var(--ink);
   background: none; border: 0; outline: 0; }
-.note-meta { margin-top: 10px; font-size: 11px; color: var(--gray); }
-.note-text { display: block; width: 100%; margin-top: 28px; color: var(--ink); font: var(--note-size, 15px)/1.6 "Martian", system-ui;
+.note-meta { margin-top: 8px; font-size: 11px; color: var(--gray); }
+.note-text { display: block; width: 100%; max-width: 824px; margin-top: 0; color: var(--ink); font: var(--note-size, 15px)/1.6 "Martian", system-ui;
   letter-spacing: var(--track); user-select: text; cursor: text; }
 
-.overview { padding: 36px 18px 0 56px; }
+.overview { padding: 36px 24px 0 24px; }
 .overview h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
 .overview .counts { margin-top: 6px; color: var(--gray); }
 .cards { margin-top: 46px; display: grid; grid-template-columns: repeat(auto-fill, 184px); gap: 28px; }
@@ -189,7 +208,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .note-row span { flex: 1; }
 .note-row small { color: var(--gray); font-size: 11px; }
 
-.placeholder { padding: 36px 58px; }
+.placeholder { padding: 36px 24px; }
 .placeholder h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
 .placeholder p { margin-top: 10px; color: var(--gray); max-width: 520px; line-height: 1.5; }
 .primary { margin-top: 24px; height: 40px; padding: 0 22px; border-radius: 20px; background: var(--coral); color: #fff; }
@@ -406,7 +425,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— экран задач (TasksScreen на маке) ——— */
 .row small.count { font-size: 11px; color: var(--gray); }
-.tasks { padding: 36px 58px 0; max-width: calc(832px + 116px); }
+.tasks { padding: 36px 24px 0; max-width: calc(832px + 48px); }
 .tasks h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
 .tasks-counts { margin-top: 6px; color: var(--gray); }
 .new-task { margin-top: 24px; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 22px;
@@ -434,7 +453,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .task-row:not(.done) .task-when.dated .dot { color: var(--coral); }
 
 /* ——— настройки (SettingsScreen на маке) ——— */
-.settings { padding: 36px 58px 40px; }
+.settings { padding: 36px 24px 40px; }
 .settings h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
 .settings-sub { margin-top: 6px; color: var(--gray); }
 .settings-rows { margin-top: 30px; display: flex; flex-direction: column; gap: 5px; }
@@ -510,7 +529,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .pin-card .pin-cells { margin-top: 21px; }
 
 /* ——— видео (VideoScreen на маке) ——— */
-.video { padding: 36px 24px 40px 56px; }
+.video { padding: 36px 24px 40px 24px; }
 .video h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
 .video-sub { margin-top: 6px; color: var(--gray); } .video-sub.error { color: var(--coral); }
 .drop-zone { position: relative; margin-top: 40px; width: 100%; height: 260px; border-radius: 28px; overflow: hidden;
@@ -570,7 +589,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— просмотр файла (FilePreview на маке) ——— */
 .row.file { opacity: .75; }
-.preview { padding: 36px 58px 40px; height: 100%; display: flex; flex-direction: column; }
+.preview { padding: 36px 24px 40px; height: 100%; display: flex; flex-direction: column; }
 .preview h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; overflow-wrap: anywhere; }
 .preview-body { margin-top: 20px; flex: 1; min-height: 0; }
 .preview-body img, .preview-body video { max-width: 100%; max-height: 100%; border-radius: 12px; }
@@ -1082,7 +1101,15 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .slide-editor { flex: 1; min-height: 0; width: calc(100% - 9px); margin-left: 9px; padding: 20px 24px; border-radius: 18px; border: 1px solid var(--line);
   background: rgba(var(--fg), 0.025); color: var(--ink); font: 14px/1.6 ui-monospace, Consolas, monospace;
   outline: 0; resize: none; user-select: text; }
-.slide-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 2px 4px 9px; scrollbar-width: none; }
+.slide-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 56px 4px 9px; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent);
+          mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.slide-widget-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.slide-widget-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; text-align: left;
+  background: rgba(var(--fg), 0.035); border: 1px solid var(--line); transition: border-color .18s, background-color .18s; }
+.slide-widget-item:hover { border-color: var(--coral); background: rgba(var(--fg), 0.06); }
+.slide-widget-item b { display: block; font-size: 13px; font-weight: 500; color: var(--ink); }
+.slide-widget-item small { display: block; font-size: 11px; color: var(--gray); margin-top: 2px; }
 .slide-strip::-webkit-scrollbar { display: none; }
 .slide-thumb { flex: none; height: 36px; min-width: 112px; max-width: 180px; padding: 0 14px; border-radius: 18px;
   display: flex; align-items: center; gap: 8px; text-align: left;
@@ -1093,3 +1120,106 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .slide-thumb small { font-size: 11px; color: var(--gray); flex: none; }
 .slide-thumb span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
 .slide-thumb-add { min-width: auto; color: var(--ink); }
+
+/* ——— LaTeX-математика (#56), параметрика (#51), сравнение фото (#53), виджеты (#55), таблицы слайдов (#54) и PDF (#50) ——— */
+.note-quick-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; opacity: .55; transition: opacity .2s var(--smooth); }
+.note:hover .note-quick-bar, .note-quick-bar:focus-within { opacity: 1; }
+.note-qbtn { height: 24px; padding: 0 9px; border-radius: 12px; font-size: 11px; color: var(--gray); background: rgba(var(--fg), 0.04); transition: background-color .18s, color .18s; }
+.note-qbtn:hover { background: rgba(var(--fg), 0.08); color: var(--ink); }
+
+.math-inline { display: inline-flex; align-items: baseline; padding: 0 2px; color: var(--ink); }
+.math-inline math, .md-math-block math, .slide-math math, .kind-math math { font-family: "STIX Two Math", "Cambria Math", serif; font-size: 1.08em; }
+.md-math-block { display: flex; justify-content: center; padding: 14px 16px; overflow-x: auto; }
+.slide-math { margin: 8px 0; display: flex; justify-content: center; font-size: 1.3em; }
+.math-err { color: var(--coral); font-size: 12px; font-family: ui-monospace, monospace; }
+
+.md-block-bar, .md-table-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--gray); }
+.md-table-block .md-table-tools { padding: 6px 10px 0; margin-bottom: 4px; justify-content: flex-end; opacity: .55; transition: opacity .18s; }
+.md-table-block:hover .md-table-tools { opacity: 1; }
+.md-mini-btn { height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; color: var(--gray); background: rgba(var(--fg), 0.05); transition: background-color .15s, color .15s; }
+.md-mini-btn:hover, .md-mini-btn.on { background: rgba(var(--fg), 0.12); color: var(--ink); }
+
+.param-val { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 6px; background: rgba(229, 77, 51, 0.12); color: var(--coral); font-weight: 500; }
+.param-err { display: inline-flex; padding: 0 6px; border-radius: 6px; background: rgba(229, 77, 51, 0.22); color: var(--coral); font-size: 11px; }
+.param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.param-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: rgba(var(--bg), 0.6); }
+.param-row b { font-weight: 500; font-size: 12px; color: var(--ink); }
+.param-row > div { display: flex; align-items: center; gap: 6px; }
+.param-expr { font-size: 10px; color: var(--gray); }
+.param-input { width: 84px; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: rgb(var(--bg)); color: var(--ink); font: 12px "Martian", system-ui; outline: 0; }
+.param-input:focus { border-color: var(--coral); }
+
+/* Режим сравнения изображений (#53) */
+.md-img-block { position: relative; padding: 0; overflow: hidden; background: transparent; border: 0; }
+.md-img-block img { display: block; max-width: 100%; border-radius: 12px; }
+.md-img-overlay { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; opacity: 0; transition: opacity .18s; }
+.md-img-block:hover .md-img-overlay { opacity: 1; }
+.cmp-modes { display: flex; gap: 4px; }
+.cmp-stage { position: relative; width: 100%; border-radius: 10px; overflow: hidden; background: rgba(var(--fg), 0.04); }
+.cmp-layer img { display: block; width: 100%; height: auto; max-height: 360px; object-fit: cover; }
+.cmp-layer small { position: absolute; bottom: 8px; padding: 2px 8px; border-radius: 999px; font-size: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.cmp-before small { left: 8px; } .cmp-after small { right: 8px; }
+.md-compare-block.mode-slider .cmp-after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--pos, 50%)); }
+.md-compare-block.mode-slider .cmp-divider { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.4); pointer-events: none; }
+.md-compare-block.mode-opacity .cmp-after { position: absolute; inset: 0; opacity: var(--op, 0.5); }
+.md-compare-block.mode-opacity .cmp-divider, .md-compare-block.mode-side .cmp-divider, .md-compare-block.mode-side .cmp-range { display: none; }
+.md-compare-block.mode-side .cmp-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: transparent; }
+.md-compare-block.mode-side .cmp-layer { position: relative; border-radius: 10px; overflow: hidden; }
+.cmp-range { width: 100%; margin-top: 8px; accent-color: var(--coral); }
+
+/* Библиотека виджетов (#55): выровнена влево как все разделы, крупный адаптивный предпросмотр. */
+.widgets-root { padding: 36px 24px 24px 24px; max-width: 920px; height: 100%; display: flex; flex-direction: column; gap: 16px; }
+.widgets-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.widgets-head h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
+.widgets-sub { margin-top: 6px; color: var(--gray); font-size: 12px; max-width: 560px; }
+.widgets-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.widgets-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.widgets-net-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--gray); }
+.widgets-net-btn i { width: 7px; height: 7px; border-radius: 50%; background: rgba(var(--fg), 0.22); transition: background-color .2s var(--smooth); }
+.widgets-net-btn.on { color: var(--ink); }
+.widgets-net-btn.on i { background: var(--coral); }
+.widgets-hint { font-size: 11px; color: var(--gray); }
+.widget-frame { flex: 1; width: 100%; min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: rgba(var(--fg), 0.02); }
+.widget-frame.inline { min-height: 110px; height: 140px; border-radius: 10px; }
+.widget-code-ed { margin-left: 0; width: 100%; max-height: 220px; }
+
+/* Доски: математика и виджеты */
+.board-item.kind-math { background: rgb(var(--bg)); color: var(--ink); border: 1px solid var(--line); display: grid; place-items: center; padding: 12px 18px; }
+.board-item.kind-widget { background: rgb(var(--bg)); color: var(--ink); border: 1px solid var(--line); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.board-widget-bar { height: 24px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--gray); border-bottom: 1px solid var(--line); }
+.board-widget-frame { flex: 1; width: 100%; border: 0; background: transparent; }
+
+/* Таблицы и статические HTML-виджеты в презентациях (#54) */
+.slide-table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 15px; }
+.slide-table th, .slide-table td { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.slide-table th { font-weight: 500; background: rgba(var(--fg), 0.04); }
+.slide-html-widget { margin: 6px 0; width: 100%; }
+.tpl-wire .w-tbl { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 2px; }
+.tpl-wire .w-tbl i { width: 100%; height: 6px; }
+
+/* Экспорт в PDF (#50) */
+.pdf-overlay { padding-top: 40px; align-items: flex-start; }
+.pdf-modal { width: min(920px, calc(100vw - 48px)); max-height: calc(100vh - 80px); border-radius: 24px; overflow: hidden;
+  background: rgb(var(--bg)); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; }
+.pdf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pdf-head b { display: block; font: 15px "Martian Heading"; font-weight: normal; }
+.pdf-head small { color: var(--gray); font-size: 11px; }
+.pdf-opts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pdf-opts select { height: 30px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgb(var(--bg)); color: var(--ink); font: 12px "Martian", system-ui; }
+.pdf-hint { font-size: 11px; color: var(--gray); }
+.pdf-acts { display: flex; align-items: center; gap: 8px; }
+.pdf-save { height: 34px; padding: 0 16px; border-radius: 17px; font-size: 12px; }
+.pdf-preview-wrap { flex: 1; overflow: auto; padding: 24px; background: rgba(var(--fg), 0.04); display: flex; justify-content: center; }
+.pdf-sheet-preview { width: 100%; max-width: 760px; background: #fff; color: #1d1d1f; padding: 36px 42px; border-radius: 14px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); }
+.pdf-sheet-preview.landscape { max-width: 860px; }
+.pdf-slide-page { margin-bottom: 20px; }
+.pdf-note-page h1 { font: 28px "Martian Heading"; margin-bottom: 18px; }
+.pdf-print-root { display: none; }
+
+@media print {
+  body > *:not(.pdf-print-root) { display: none !important; }
+  .pdf-print-root { display: block !important; background: #fff; color: #1d1d1f; }
+  .pdf-slide-page { page-break-after: always; break-after: page; display: grid; place-items: center; min-height: 92vh; }
+  .pdf-slide-page:last-child { page-break-after: auto; break-after: auto; }
+  .pdf-print-root .note-quick-bar, .pdf-print-root .md-table-tools, .pdf-print-root .md-block-bar, .pdf-print-root .md-img-overlay { display: none !important; }
+}

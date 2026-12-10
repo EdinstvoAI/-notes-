@@ -10,7 +10,7 @@ export type { Note };
 import { icon, type Glyph } from "./icons";
 import { drawSlats } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
-import { bindMarkdown, editorHTML } from "./editor";
+import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
 import { closeSearch, openSearch, searchShown } from "./search";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
@@ -23,10 +23,12 @@ import { mountMcp } from "./mcp";
 import { mountSafe } from "./safe";
 import { mountBoards } from "./boards";
 import { mountSlides } from "./slides";
+import { mountWidgets, parseWidgetFile, WIDGETS_ROOT, type WidgetDef } from "./widgets";
+import { openPdfExport } from "./pdf";
 import { languageFor, setLanguage } from "./i18n";
 import type { Prefs } from "./api";
 
-type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "safe" | "sync" | "mcp" | "settings";
+type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "widgets" | "safe" | "sync" | "mcp" | "settings";
 type Selection = { kind: "folder"; path: string } | { kind: "note"; path: string } | { kind: "file"; path: string };
 
 const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
@@ -36,6 +38,7 @@ const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
   { id: "video", title: "видео", glyph: "video" },
   { id: "boards", title: "доски", glyph: "board" },
   { id: "slides", title: "презентации", glyph: "slides" },
+  { id: "widgets", title: "виджеты", glyph: "widgets" },
   { id: "safe", title: "пароли", glyph: "key" },
   // Синхронизация — своим разделом, статус в шапке не кликается (мак, 03.11.2026).
   { id: "sync", title: "синхронизация", glyph: "git" },
@@ -343,17 +346,21 @@ const folderSvg = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="cur
 
 function overviewHTML(folder: Folder): string {
   const root = folder.path === "";
-  return `<div class="overview">
-    <h1>${root ? "все заметки" : esc(folder.name)}</h1>
-    <div class="counts">${folder.folders.length} ${plural(folder.folders.length, "папка", "папки", "папок")} | ${folder.note_count} ${plural(folder.note_count, "заметка", "заметки", "заметок")}</div>
-    <div class="cards">${folder.folders.map((f) => `
-      <button class="card" data-folder="${esc(f.path)}">${folderSvg}<b>${esc(f.name)}</b>
-        <small>${f.note_count} ${plural(f.note_count, "заметка", "заметки", "заметок")}</small></button>`).join("")}
-      <button class="card new-card" data-new-folder="${esc(folder.path)}">${folderSvg}${icon("plus", 24)}<b>новая папка</b></button>
+  return `<div class="overview overview-fixed">
+    <header class="overview-head">
+      <h1>${root ? "все заметки" : esc(folder.name)}</h1>
+      <div class="counts">${folder.folders.length} ${plural(folder.folders.length, "папка", "папки", "папок")} | ${folder.note_count} ${plural(folder.note_count, "заметка", "заметки", "заметок")}</div>
+    </header>
+    <div class="overview-scroll">
+      <div class="cards">${folder.folders.map((f) => `
+        <button class="card" data-folder="${esc(f.path)}">${folderSvg}<b>${esc(f.name)}</b>
+          <small>${f.note_count} ${plural(f.note_count, "заметка", "заметки", "заметок")}</small></button>`).join("")}
+        <button class="card new-card" data-new-folder="${esc(folder.path)}">${folderSvg}${icon("plus", 24)}<b>новая папка</b></button>
+      </div>
+      ${folder.notes.length ? `<div class="list-title">${root ? "без папки" : "заметки"}</div>
+        ${folder.notes.map((n: Note) => `<button class="note-row" data-note="${esc(n.path)}">${icon("file")}
+          <span>${esc(n.title)}</span><small>${when(n.modified)}</small></button>`).join("")}` : ""}
     </div>
-    ${folder.notes.length ? `<div class="list-title">${root ? "без папки" : "заметки"}</div>
-      ${folder.notes.map((n: Note) => `<button class="note-row" data-note="${esc(n.path)}">${icon("file")}
-        <span>${esc(n.title)}</span><small>${when(n.modified)}</small></button>`).join("")}` : ""}
   </div>`;
 }
 
@@ -365,9 +372,18 @@ function noteHTML(path: string): string {
   const title = path.split("/").pop()!.replace(/\.md$/, "");
   const n = words(state.text);
   return `<article class="note">
-    <input class="note-title" value="${esc(title)}" placeholder="без названия" spellcheck="false">
-    <div class="note-meta">изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}</div>
-    ${editorHTML(state.text)}
+    <header class="note-head">
+      <input class="note-title" value="${esc(title)}" placeholder="без названия" spellcheck="false">
+      <div class="note-meta">изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}</div>
+      <div class="note-quick-bar">
+        <button class="note-qbtn" data-note-ins="table">+ таблица</button>
+        <button class="note-qbtn" data-note-ins="params">+ параметры</button>
+        <button class="note-qbtn" data-note-ins="math">+ формула</button>
+        <button class="note-qbtn" data-note-ins="photo">+ фото</button>
+        <button class="note-qbtn" data-note-ins="widget">+ виджет</button>
+      </div>
+    </header>
+    <div class="note-scroll">${editorHTML(state.text)}</div>
   </article>`;
 }
 
@@ -400,6 +416,7 @@ function contentHTML(): string {
     case "video": return `<div class="video-root"></div>`;
     case "boards": return `<div class="boards-root"></div>`;
     case "slides": return `<div class="slides-root"></div>`;
+    case "widgets": return `<div class="widgets-root"></div>`;
     case "safe": return `<div class="safe-root"></div>`;
     case "sync": return `<div class="sync-root"></div>`;
     case "mcp": return `<div class="mcp-root"></div>`;
@@ -456,6 +473,11 @@ function mountSection() {
   if (slides) mountSlides(slides, sidebar, {
     backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
     onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+    onExportPdf: (title, list) => openPdfExport({ title, kind: "slides", slides: list }),
+  });
+  const widgets = page.querySelector<HTMLElement>(".widgets-root");
+  if (widgets) mountWidgets(widgets, sidebar, {
+    backend, tree: () => state.tree, reload: async () => { await reload(); await syncWidgetCache(); }, onCrumb: setSectionCrumb,
   });
   const sync = page.querySelector<HTMLElement>(".sync-root");
   if (sync) void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
@@ -660,6 +682,29 @@ app.addEventListener("click", async (e) => {
     page.querySelector<HTMLElement>("[data-pick]")?.click();
   } else if (el.dataset.act === "new-board" || el.dataset.act === "new-slide") {
     sectionAction?.();
+  } else if (el.dataset.noteIns && state.selection.kind === "note") {
+    let chunk = "";
+    if (el.dataset.noteIns === "photo") {
+      const src = window.prompt("Вставьте путь или URL изображения:", "https://notes.makark.ru/preview.png");
+      if (!src?.trim()) return;
+      chunk = `\n\n![фото](${src.trim()})\n`;
+    } else if (el.dataset.noteIns === "widget") {
+      const names = [...widgetCache.keys()];
+      const pick = window.prompt(names.length ? `Имя виджета (${names.join(", ")}):` : "Имя виджета из раздела «виджеты»:", names[0] ?? "калькулятор");
+      if (!pick?.trim()) return;
+      chunk = `\n\n\`\`\`widget\nid: ${pick.trim()}\nstate: {}\n\`\`\`\n`;
+    } else {
+      const snippets: Record<string, string> = {
+        table: "\n\n| колонка 1 | колонка 2 |\n| --- | --- |\n| значение | значение |\n",
+        params: "\n\n```params\nцена = 1500\nколичество = 12\nитого = цена * количество\n```\n\nИтого: {{итого}} ₽\n",
+        math: "\n\n$$\nE = mc^2\n$$\n",
+      };
+      chunk = snippets[el.dataset.noteIns] ?? "";
+    }
+    state.text = `${state.text.trimEnd()}${chunk}`;
+    await backend.write(state.selection.path, state.text);
+    lastKey = "";
+    render();
   } else if (el.dataset.act === "summary" && state.selection.kind === "note") {
     el.setAttribute("disabled", "");
     const path = state.selection.path;
@@ -853,9 +898,22 @@ async function undo() {
 const revealLabel = () => os("Показать в Проводнике", "Показать в Finder");
 const under = (path: string, root: string) => path === root || path.startsWith(root + "/");
 
+const widgetCache = new Map<string, WidgetDef>();
+setWidgetResolver((name) => widgetCache.get(name.toLowerCase()));
+async function syncWidgetCache() {
+  widgetCache.clear();
+  const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === WIDGETS_ROOT);
+  if (!dir) return;
+  for (const n of dir.notes) {
+    const md = await backend.read(n.path).catch(() => "");
+    widgetCache.set(n.title.toLowerCase(), parseWidgetFile(md, n.title));
+  }
+}
+
 async function reload() {
   state.tree = await backend.tree();
   state.pins = await backend.pins();
+  await syncWidgetCache();
 }
 
 function itemsFor(path: string, folder: boolean): MenuItem[] {
@@ -892,6 +950,12 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
       undoable("дубль", () => backend.trash(copy));
       await reload(); render();
     } });
+    if (!folder) {
+      items.push({ label: "Экспорт в PDF…", run: async () => {
+        const md = await backend.read(path).catch(() => "");
+        openPdfExport({ title: path.split("/").pop()!.replace(/\.md$/, ""), kind: "note", markdown: md });
+      } });
+    }
     if (backend.inTauri) items.push({ label: revealLabel(), run: () => void backend.reveal(path) });
     items.push("divider");
     items.push({ label: "Удалить", danger: true, run: async () => {
@@ -956,6 +1020,12 @@ window.addEventListener("keydown", (e) => {
     && !(e.target as HTMLElement).closest(".note-text, input, textarea")) { e.preventDefault(); void undo(); return; }
   if (!(e.ctrlKey || e.metaKey)) return;
   if (e.key.toLowerCase() === "k") { e.preventDefault(); searchShown() ? closeSearch() : openSearch(); return; }
+  if (e.shiftKey && e.key.toLowerCase() === "e" && state.section === "notes" && state.selection.kind === "note") {
+    e.preventDefault();
+    const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
+    openPdfExport({ title: t, kind: "note", markdown: state.text });
+    return;
+  }
   if (e.key.toLowerCase() === "w" && state.selection.kind === "note") { e.preventDefault(); closeTab(state.selection.path); return; }
   if (e.key.toLowerCase() === "n") { e.preventDefault(); actions.querySelector<HTMLButtonElement>('[data-act="new-note"]')?.click(); }
 });
@@ -1026,6 +1096,14 @@ export const shell = { get backend() { return backend; }, get state() { return s
   // своих несохранённых правок в ней нет, иначе своё не затираем (сохранится через полсекунды).
   if (backend.inTauri) {
     const { listen } = await import("@tauri-apps/api/event");
+    void listen("menu-export-pdf", () => {
+      if (state.section === "notes" && state.selection.kind === "note") {
+        const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
+        openPdfExport({ title: t, kind: "note", markdown: state.text });
+      } else if (state.section === "slides") {
+        window.dispatchEvent(new CustomEvent("notes-export-pdf"));
+      }
+    });
     void listen<string[]>("vault-changed", async (e) => {
       await reload();
       const open = state.section === "notes" && state.selection.kind === "note" ? state.selection.path : null;
