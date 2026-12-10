@@ -1,9 +1,9 @@
-# Бета Tauri-версии на обе ОС: пушишь тег `multi-v…` — Actions собирает exe (Windows) и dmg (macOS)
-# и выкладывает pre-release. Репозиторий открытый: только GITHUB_TOKEN, без секретов; сборки не подписаны.
+# Релиз Tauri-версии на обе ОС: пушишь тег `v2.0.0-rc.1` (или `multi-v…`) — Actions собирает exe (Windows) и dmg (macOS)
+# и выкладывает полноценный релиз. Репозиторий открытый: только GITHUB_TOKEN, без секретов.
 name: release
 on:
   push:
-    tags: ["multi-v*"]
+    tags: ["v*", "multi-v*"]
 permissions:
   contents: write
 jobs:
@@ -34,17 +34,17 @@ jobs:
         run: |
           otool -L target/release/notes-desktop
           ! otool -L target/release/notes-desktop | grep -E "/opt/homebrew|/usr/local/"
-      # multi-v1.1.2-beta → «<notes> v1.1.2 beta multi»
+      # v2.0.0-rc.1 → «<notes> 2.0.0-rc.1»
       - name: release name
         shell: bash
         run: |
-          v="${GITHUB_REF_NAME#multi-}"; v="${v/-beta./ beta }"; v="${v/-beta/ beta}"
-          echo "NAME=<notes> $v multi" >> "$GITHUB_ENV"
+          v="${GITHUB_REF_NAME#multi-}"; v="${v#v}"
+          echo "NAME=<notes> $v" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v2
         with:
           name: ${{ env.NAME }}
-          prerelease: true
-          body_path: desktop/RELEASE-BETA.md
+          prerelease: false
+          body_path: desktop/RELEASE.md
           files: |
             desktop/target/release/bundle/nsis/*.exe
             desktop/target/release/bundle/dmg/*.dmg

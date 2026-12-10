@@ -1,0 +1,504 @@
+@font-face { font-family: "Martian"; src: url("fonts/MartianGrotesk-StdRg.otf") format("opentype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Martian"; src: url("fonts/MartianGrotesk-StdMd.otf") format("opentype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Martian Heading"; src: url("fonts/MartianGrotesk-xWdxBd.otf") format("opentype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Martian Logo"; src: url("fonts/MartianGrotesk-xWdUlt.otf") format("opentype"); font-weight: 400; font-display: swap; }
+
+:root {
+  --bg: #ffffff;
+  --surface: #f7f7f8;
+  --surface-2: rgba(0, 0, 0, 0.045);
+  --sheet: rgba(255, 255, 255, 0.78);
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --line: rgba(0, 0, 0, 0.08);
+  --edge: rgba(255, 255, 255, 0.9);
+  --accent: #e54d33;
+  --accent-soft: rgba(229, 77, 51, 0.1);
+  --slat: rgba(0, 0, 0, 0.035);
+  --slat-glint: rgba(255, 255, 255, 0.8);
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.05), 0 0.5px 2px rgba(0, 0, 0, 0.04);
+  --track: -0.025em;
+  --smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --surface: #0e0e10;
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --sheet: rgba(20, 20, 22, 0.78);
+  --ink: #f5f5f7;
+  --muted: #8e8e93;
+  --line: rgba(255, 255, 255, 0.1);
+  --edge: rgba(255, 255, 255, 0.14);
+  --accent-soft: rgba(229, 77, 51, 0.16);
+  --slat: rgba(255, 255, 255, 0.035);
+  --slat-glint: rgba(255, 255, 255, 0.09);
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.65 "Martian", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: var(--track);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* ——— Верхняя полоса со стеклянными планками ——— */
+.topbar-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  background:
+    repeating-linear-gradient(90deg, var(--slat-glint) 0 1px, transparent 1px 20px),
+    linear-gradient(to bottom, var(--bg) 0%, transparent 100%);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+
+.topbar {
+  width: 100%;
+  max-width: 1120px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pill-group {
+  height: 44px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--sheet);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--line), var(--shadow);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  font: 17px "Martian Logo";
+  letter-spacing: -0.05em;
+}
+
+.ver {
+  font: 500 11px "Martian", system-ui;
+  letter-spacing: 0;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.search-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--surface-2);
+  transition: color .18s, background-color .18s;
+}
+.search-btn:hover { color: var(--ink); }
+.search-btn kbd {
+  font: 11px "Martian", system-ui;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+
+.top-actions { display: flex; align-items: center; gap: 8px; }
+
+.ghost-btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+  transition: color .18s, background-color .18s;
+}
+.ghost-btn:hover { color: var(--ink); background: var(--surface-2); }
+
+.cta-btn {
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  transition: transform .18s var(--smooth), filter .18s;
+}
+.cta-btn:hover { filter: brightness(1.06); transform: translateY(-0.5px); }
+
+/* ——— Основная сетка: спокойный сайдбар + читабельная колонка ——— */
+.shell {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 20px 120px;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 56px;
+  align-items: start;
+}
+
+.sidebar {
+  position: sticky;
+  top: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-group {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 16px 12px 6px;
+}
+.nav-group:first-child { padding-top: 0; }
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: var(--muted);
+  transition: color .16s, background-color .16s;
+}
+.nav-link:hover { color: var(--ink); background: var(--surface-2); }
+.nav-link.active {
+  color: var(--ink);
+  font-weight: 500;
+  background: var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--line);
+}
+
+/* ——— Контент ——— */
+.doc { max-width: 680px; }
+
+.hero { padding-bottom: 44px; border-bottom: 1px solid var(--line); }
+.hero h1 {
+  font: 38px/1.1 "Martian Heading";
+  letter-spacing: -0.04em;
+  font-weight: normal;
+}
+.hero p {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 58ch;
+}
+.hero-actions {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.outline-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  transition: border-color .18s, background-color .18s;
+}
+.outline-btn:hover { border-color: var(--accent); }
+.hero-actions .cta-btn { height: 38px; padding: 0 18px; font-size: 13.5px; }
+
+/* ——— Интерактивный предпросмотр приложения на лендинге ——— */
+.showcase { margin-top: 28px; }
+.showcase-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); margin-bottom: 14px; }
+.showcase-tab { height: 30px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; color: var(--muted);
+  transition: color .16s, background-color .16s; }
+.showcase-tab:hover { color: var(--ink); }
+.showcase-tab.active { background: var(--bg); color: var(--ink); font-weight: 500; box-shadow: var(--shadow); }
+.showcase-frame { border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); }
+.showcase-frame img { display: block; width: 100%; height: auto; transition: opacity .2s ease-out; }
+.showcase-cap { padding: 10px 16px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
+
+/* ——— Интерактивная инструкция установки (macOS / Windows) ——— */
+.os-switch { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); margin: 8px 0 20px; }
+.os-btn { height: 34px; padding: 0 16px; border-radius: 999px; font-size: 13px; color: var(--muted); transition: color .16s, background-color .16s; }
+.os-btn:hover { color: var(--ink); }
+.os-btn.active { background: var(--bg); color: var(--ink); font-weight: 500; box-shadow: var(--shadow); }
+.os-panel { display: none; }
+.os-panel.active { display: block; }
+.install-steps { display: flex; flex-direction: column; gap: 16px; }
+.step-card { padding: 18px 20px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); }
+.step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; font-weight: 500; display: grid; place-items: center; flex: none; }
+.step-head b { font-size: 14.5px; font-weight: 500; color: var(--ink); }
+.step-card p { font-size: 13.5px; color: var(--muted); margin-bottom: 12px; }
+.step-visual { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.step-visual img { display: block; width: 100%; height: auto; }
+
+/* Интерактивный мокап ПКМ на macOS */
+.mac-mock { padding: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 18px; background: var(--bg); }
+.mac-app-icon { width: 64px; height: 64px; border-radius: 16px; background: #0b0b0c; color: #fff;
+  display: grid; place-items: center; font: 16px "Martian Logo"; letter-spacing: -0.05em;
+  box-shadow: 0 6px 18px rgba(0,0,0,.18); cursor: context-menu; position: relative; user-select: none; }
+.mac-ctx { min-width: 196px; padding: 6px; border-radius: 12px; background: var(--sheet);
+  border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 12.5px; }
+.mac-ctx-item { padding: 6px 10px; border-radius: 7px; color: var(--muted); }
+.mac-ctx-item.hi { background: var(--accent); color: #fff; font-weight: 500; }
+.mac-dialog { flex: 1; min-width: 220px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; }
+.mac-dialog b { display: block; font-size: 13px; color: var(--ink); margin-bottom: 4px; }
+.mac-dialog small { display: block; color: var(--muted); line-height: 1.45; margin-bottom: 10px; }
+.mac-dialog-btns { display: flex; gap: 8px; }
+.mock-btn { height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.mock-btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+
+/* Интерактивный мокап Windows SmartScreen */
+.win-smart { padding: 20px; background: #005a9e; color: #fff; font-family: "Segoe UI", system-ui, sans-serif; }
+.win-smart h4 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.win-smart p { color: rgba(255,255,255,.88) !important; font-size: 13px; margin-bottom: 10px; }
+.win-more-link { color: #fff; text-decoration: underline; font-size: 13px; cursor: pointer; display: inline-block; margin-bottom: 14px; }
+.win-smart-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.win-btn { height: 32px; padding: 0 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.12); color: #fff; font-size: 12.5px; }
+.win-btn.run { background: #fff; color: #005a9e; border-color: #fff; font-weight: 600; }
+.win-btn[hidden] { display: none; }
+
+.cmd-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px;
+  border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font: 12.5px ui-monospace, "SF Mono", monospace; }
+.copy-btn { height: 26px; padding: 0 10px; border-radius: 999px; font: 12px "Martian", system-ui;
+  background: var(--surface-2); color: var(--ink); flex: none; transition: background-color .16s; }
+.copy-btn:hover { background: var(--accent-soft); color: var(--accent); }
+
+.install-finish { margin-top: 20px; padding: 18px 20px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.install-finish b { display: block; font-size: 14.5px; font-weight: 500; color: var(--ink); }
+.install-finish small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+section.chapter {
+  padding: 48px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+section.chapter:last-of-type { border-bottom: 0; }
+
+section.chapter h2 {
+  font: 24px/1.2 "Martian Heading";
+  letter-spacing: -0.03em;
+  font-weight: normal;
+  margin-bottom: 14px;
+}
+
+section.chapter h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 26px 0 8px;
+  color: var(--ink);
+}
+
+section.chapter p {
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+section.chapter ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+
+section.chapter li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--ink);
+}
+section.chapter li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+section.chapter li span { color: var(--muted); }
+
+code {
+  font: 13px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+pre {
+  margin: 14px 0 20px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--ink);
+}
+pre code { background: none; padding: 0; }
+
+.note-box {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.note-box strong { color: var(--ink); font-weight: 500; }
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+.mini-card {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.mini-card b { display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; color: var(--ink); }
+.mini-card p { font-size: 13px; margin: 0; color: var(--muted); line-height: 1.5; }
+
+.keys-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0 20px;
+  font-size: 13.5px;
+}
+.keys-table td {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.keys-table td:first-child { width: 160px; color: var(--ink); }
+.keys-table td:last-child { color: var(--muted); }
+.keys-table kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font: 12px ui-monospace, "SF Mono", monospace;
+}
+
+.footer {
+  margin-top: 64px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ——— Поиск ⌘K ——— */
+.search-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding-top: 14vh;
+  background: rgba(0, 0, 0, 0.22);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease-out;
+}
+.search-overlay.open { opacity: 1; pointer-events: auto; }
+.search-box {
+  width: min(560px, calc(100vw - 32px));
+  align-self: flex-start;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--sheet);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--line), 0 20px 64px rgba(0, 0, 0, 0.22);
+  transform: translate3d(0, -6px, 0) scale(0.985);
+  transition: transform .18s var(--smooth);
+}
+.search-overlay.open .search-box { transform: none; }
+.search-box input {
+  width: 100%;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 15px "Martian", system-ui;
+  outline: 0;
+}
+.search-results {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 8px;
+}
+.search-hit {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  transition: background-color .14s;
+}
+.search-hit:hover, .search-hit.sel { background: var(--surface-2); }
+.search-hit b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); }
+.search-hit small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+@media (max-width: 820px) {
+  .shell { grid-template-columns: 1fr; gap: 24px; padding-top: 24px; }
+  .sidebar { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .nav-group { display: none; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 30px; }
+  .search-btn span { display: none; }
+}

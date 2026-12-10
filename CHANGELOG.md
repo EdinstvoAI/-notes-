@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.0.0-rc.1 — 2026-12-10
+
+Release candidate for `<notes>` 2.0 on macOS (Apple Silicon) and Windows (x64) from one shared Rust + Tauri codebase. Plain Markdown files in a folder you own, git history, on-device speech recognition, boards, presentations, widgets, formulas, and PDF export.
+
+### Notes and Markdown
+- Graphical cell-by-cell table editing right inside notes (`+`/`−` row and column, `Enter` navigation) while keeping pure GFM Markdown on disk.
+- Offline LaTeX math rendering (`$...$` and `$$...$$`) to native MathML across notes, boards, slides, and PDF export.
+- Parametric documents (`params` blocks + `{{var}}` / `{{= expr}}` with `SUM`, `AVG`, `MIN`, `MAX`, `ROUND`, `ABS`, `IF`, `SQRT` and cycle detection, no `eval`).
+- Interactive image comparison mode on hover over any note image (slider, opacity, side-by-side).
+- Fixed note and folder header with full-height blur gradient fade while scrolling.
+- Vector PDF export for notes and presentations via File menu, sidebar right-click, or `⌘⇧E` / `Ctrl+Shift+E`.
+
+### Boards, Presentations, and Widgets
+- Infinite Boards stored in `доски/*.md` with freehand markers, sticky notes, cards, connectors, color palette, comment pins, LaTeX math, widgets, and pages.
+- 16:9 Presentations stored in `презентации/*.md` with wireframe layout templates, GFM tables, static HTML widgets, widget library picker, and PDF export.
+- Local HTML Widgets library (`виджеты/*.md`) with offline CSP sandbox, built-in `<notes>` design tokens & `.n-*` UI classes, light/dark theme adaptation, and 4 MCP tools (`list_widgets`, `read_widget`, `create_widget`, `insert_widget`).
+
+### Performance, Launch, and Installers
+- 52% smaller initial JS bundle (`main.js` 238 KB → 114 KB) via lazy-loaded sections and parallel IPC startup.
+- Eliminated WebGL glass context churn on sheet controls and CPU blur in loops: 60 fps search (`⌘K`), section transitions, and full launch animation.
+- Rust release profile with thin LTO (`notes.app` reduced from 55 MiB to 50 MiB).
+- Branded macOS `.dmg` (matching native `<notes>` artwork) and branded Russian/English Windows NSIS `.exe` installer.
+- Native Retina `@2x` template `<n>` menu bar icon on macOS.
+
+### Downloads
+- Apple Silicon macOS: `.dmg`.
+- Windows x64: `.exe`.
+
 ## 1.1.4-beta — 2026-11-25
 
 Tauri beta for macOS and Windows with shared Edinstvo Glass materials.
