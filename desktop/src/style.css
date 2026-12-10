@@ -165,11 +165,21 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .icon-button:hover { transform: scale(1.06); }
 .icon-button .dot { color: var(--ink); }
 
-.note { width: min(660px, calc(100% - 64px)); margin-left: clamp(32px, calc(100% - 700px), 126px); padding-top: 36px; }
+/* Заметка: выровнена влево как все разделы; шапка (заголовок, дата, кнопки) фиксирована сверху с мягким размытием снизу, скроллится только текст. */
+.page:has(.note) { overflow: hidden; padding: 51px 0 0; }
+.note { height: 100%; display: flex; flex-direction: column; width: 100%; max-width: 880px; padding: 0 24px 0 56px; margin-left: 0; }
+.note-head { position: relative; flex: none; padding: 30px 0 14px; background: rgb(var(--bg)); z-index: 2; }
+.note-head::after { content: ""; position: absolute; left: -12px; right: -12px; bottom: -26px; height: 26px; pointer-events: none;
+  background: linear-gradient(to bottom, rgb(var(--bg)) 0%, rgba(var(--bg), 0.72) 40%, rgba(var(--bg), 0) 100%);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%); }
+.note-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 0 60px; scrollbar-width: none; }
+.note-scroll::-webkit-scrollbar { display: none; }
 .note-title { width: 100%; font: 28px/1.15 "Martian Heading"; letter-spacing: var(--track); color: var(--ink);
   background: none; border: 0; outline: 0; }
-.note-meta { margin-top: 10px; font-size: 11px; color: var(--gray); }
-.note-text { display: block; width: 100%; margin-top: 28px; color: var(--ink); font: var(--note-size, 15px)/1.6 "Martian", system-ui;
+.note-meta { margin-top: 8px; font-size: 11px; color: var(--gray); }
+.note-text { display: block; width: 100%; margin-top: 8px; color: var(--ink); font: var(--note-size, 15px)/1.6 "Martian", system-ui;
   letter-spacing: var(--track); user-select: text; cursor: text; }
 
 .overview { padding: 36px 18px 0 56px; }
@@ -1140,19 +1150,18 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .md-compare-block.mode-side .cmp-layer { position: relative; border-radius: 10px; overflow: hidden; }
 .cmp-range { width: 100%; margin-top: 8px; accent-color: var(--coral); }
 
-/* Библиотека виджетов (#55) и виджеты в заметках/досках/слайдах */
-.widgets-root { padding: 36px 24px 24px 56px; height: 100%; display: flex; flex-direction: column; gap: 18px; }
+/* Библиотека виджетов (#55): выровнена влево как все разделы, крупный адаптивный предпросмотр. */
+.widgets-root { padding: 36px 24px 24px 56px; max-width: 920px; height: 100%; display: flex; flex-direction: column; gap: 16px; }
 .widgets-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .widgets-head h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
-.widgets-sub { margin-top: 6px; color: var(--gray); font-size: 12px; }
-.widgets-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.widgets-split { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.widgets-preview-card, .widgets-code-card { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.widgets-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--gray); }
-.widgets-net { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
-.widget-frame { flex: 1; width: 100%; min-height: 200px; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--bg)); }
+.widgets-sub { margin-top: 6px; color: var(--gray); font-size: 12px; max-width: 560px; }
+.widgets-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.widgets-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.widgets-net { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--gray); cursor: pointer; margin-right: 4px; }
+.widgets-hint { font-size: 11px; color: var(--gray); }
+.widget-frame { flex: 1; width: 100%; min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: rgba(var(--fg), 0.02); }
 .widget-frame.inline { min-height: 110px; height: 140px; border-radius: 10px; }
-.widget-code-ed { margin-left: 0; width: 100%; }
+.widget-code-ed { margin-left: 0; width: 100%; max-height: 220px; }
 
 /* Доски: математика и виджеты */
 .board-item.kind-math { background: rgb(var(--bg)); color: var(--ink); border: 1px solid var(--line); display: grid; place-items: center; padding: 12px 18px; }

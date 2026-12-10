@@ -936,6 +936,28 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             platform::settings::migrate(app.handle()).map_err(std::io::Error::other)?;
+            #[cfg(target_os = "macos")]
+            {
+                use tauri::menu::{Menu, MenuItemBuilder};
+                if let Ok(menu) = Menu::default(app.handle()) {
+                    if let Ok(export_item) = MenuItemBuilder::with_id("export-pdf", "Экспорт в PDF…")
+                        .accelerator("CmdOrCtrl+Shift+E")
+                        .build(app.handle())
+                    {
+                        if let Ok(items) = menu.items() {
+                            for item in items {
+                                if let Some(sub) = item.as_submenu() {
+                                    if matches!(sub.text().as_deref(), Ok("File") | Ok("Файл")) {
+                                        let _ = sub.append(&export_item);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        let _ = app.set_menu(menu);
+                    }
+                }
+            }
             if let Some(window) = app.get_webview_window("main") {
                 platform::window::apply_glass(&window);
                 // Закрытие главного окна крестиком прячет его, а не уничтожает: приложение продолжает
@@ -973,6 +995,11 @@ pub fn run() {
                 }
             }
             Ok(())
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "export-pdf" {
+                let _ = app.emit("menu-export-pdf", ());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             open_vault, create_vault, create_vault_at, set_app_icon, last_vault, tree, read_note, write_note, create_note, rename_note, search, tasks, os,

@@ -39,6 +39,8 @@ export function showMenu(x: number, y: number, items: MenuItem[]) {
   requestAnimationFrame(() => menu.classList.add("shown"));
 }
 
-addEventListener("mousedown", (e) => { if (open && !open.contains(e.target as Node)) closeMenu(); }, true);
-addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
-addEventListener("blur", closeMenu);
+if (typeof addEventListener === "function") {
+  addEventListener("mousedown", (e) => { if (open && !open.contains(e.target as Node)) closeMenu(); }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+  addEventListener("blur", closeMenu);
+}

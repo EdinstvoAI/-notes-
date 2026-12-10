@@ -1,6 +1,6 @@
 // Локальная библиотека переиспользуемых HTML-виджетов (#55):
-// Виджеты хранятся в `виджеты/*.md` в хранилище пользователя — создаются вручную или через ИИ-агента по MCP,
-// запускаются в изолированном iframe без сети по умолчанию и вставляются в заметки, доски и презентации.
+// Виджеты хранятся в `виджеты/*.md` в хранилище пользователя — создаются через ИИ-агента по MCP или вручную,
+// адаптируются под светлую и тёмную тему, работают в песочнице без сети по умолчанию.
 
 import type { Api, Folder, Note } from "./api.ts";
 import { icon } from "./icons.ts";
@@ -19,9 +19,6 @@ export interface WidgetsHost {
   tree(): Folder | null;
   reload(): Promise<void>;
   onCrumb(text: string): void;
-  insertIntoNote(widgetId: string): Promise<void>;
-  insertIntoBoard(widgetId: string): Promise<void>;
-  insertIntoSlide(widgetId: string): Promise<void>;
 }
 
 export const WIDGETS_ROOT = "виджеты";
@@ -34,10 +31,11 @@ const STARTER_WIDGETS: Record<string, WidgetDef> = {
     version: "1.0",
     network: false,
     code: `<style>
-  body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 12px; color: #1d1d1f; background: transparent; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  input { width: 88px; padding: 6px 8px; border-radius: 8px; border: 1px solid #d4d4d8; font: inherit; }
-  b { font-size: 16px; color: #e54d33; }
+  body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; color: var(--ink); background: transparent; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  input { width: 96px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; outline: none; }
+  input:focus { border-color: var(--accent); }
+  b { font-size: 18px; color: var(--accent); }
 </style>
 <div class="row">
   <input id="a" type="number" value="1500" placeholder="цена" />
@@ -65,10 +63,10 @@ const STARTER_WIDGETS: Record<string, WidgetDef> = {
     version: "1.0",
     network: false,
     code: `<style>
-  body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 12px; display: flex; align-items: center; gap: 12px; color: #1d1d1f; }
-  b { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 70px; }
-  button { padding: 6px 12px; border-radius: 999px; border: 0; background: #e54d33; color: #fff; cursor: pointer; font: inherit; }
-  button.sec { background: #e5e5ea; color: #1d1d1f; }
+  body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; color: var(--ink); background: transparent; }
+  b { font-size: 26px; font-variant-numeric: tabular-nums; min-width: 80px; color: var(--ink); }
+  button { padding: 8px 16px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; cursor: pointer; font: inherit; }
+  button.sec { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 </style>
 <b id="t">25:00</b>
 <button id="go">старт</button>
@@ -112,17 +110,30 @@ export function serializeWidgetFile(def: WidgetDef): string {
   ].filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n");
 }
 
-/** Безопасный HTML-документ для sandbox iframe виджета: сеть запрещена по умолчанию через CSP. */
+function isDarkTheme(): boolean {
+  if (typeof document === "undefined") return false;
+  const explicit = document.documentElement.dataset.theme;
+  if (explicit === "dark") return true;
+  if (explicit === "light") return false;
+  return typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/** Безопасный HTML-документ для sandbox iframe виджета: передаёт тему и переменные, сеть запрещена по умолчанию. */
 export function buildWidgetIframeDoc(def: WidgetDef, state: Record<string, unknown>, instanceId: string): string {
+  const dark = isDarkTheme();
   const csp = def.network
     ? "default-src 'self' https: http: data: blob: 'unsafe-inline' 'unsafe-eval';"
     : "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;";
   const safeState = JSON.stringify(state ?? {}).replace(/</g, "\\u003c");
   const safeId = JSON.stringify(instanceId).replace(/</g, "\\u003c");
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">
+  const themeCss = dark
+    ? `:root { color-scheme: dark; --ink: #ffffff; --muted: #8e8e93; --bg: #000000; --surface: rgba(255,255,255,0.08); --line: rgba(255,255,255,0.14); --accent: #e54d33; } * { box-sizing: border-box; }`
+    : `:root { color-scheme: light; --ink: #1d1d1f; --muted: #86868b; --bg: #ffffff; --surface: rgba(0,0,0,0.04); --line: rgba(0,0,0,0.12); --accent: #e54d33; } * { box-sizing: border-box; }`;
+  return `<!doctype html><html data-theme="${dark ? "dark" : "light"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${themeCss}</style>
 <script>
 window.notesWidget = {
   id: ${safeId},
+  theme: "${dark ? "dark" : "light"}",
   state: ${safeState},
   setState(next) {
     this.state = next && typeof next === "object" ? next : {};
@@ -140,6 +151,7 @@ let activeWidgetPath: string | null = null;
 
 export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: WidgetsHost) {
   let def: WidgetDef = { ...STARTER_WIDGETS["калькулятор"] };
+  let showCode = false;
   let saveTimer: number | null = null;
 
   const scheduleSave = () => {
@@ -169,30 +181,22 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
     paintSidebar();
     const previewDoc = buildWidgetIframeDoc(def, {}, "preview");
     root.innerHTML = `
-      <div class="widgets-root">
-        <div class="widgets-head">
-          <div>
-            <h1>${esc(def.name)}</h1>
-            <p class="widgets-sub">${esc(def.description || "Локальный HTML-виджет — работает без интернета, состояние сохраняется в документе")}</p>
-          </div>
-          <div class="widgets-actions">
-            <button class="pill" data-winsert="note">в заметку</button>
-            <button class="pill" data-winsert="board">на доску</button>
-            <button class="pill" data-winsert="slide">в презентацию</button>
-          </div>
+      <div class="widgets-head">
+        <div>
+          <h1>${esc(def.name)}</h1>
+          <p class="widgets-sub">${esc(def.description || "Адаптивный локальный HTML-виджет — создаётся через MCP-агента (create_widget), поддерживает светлую и тёмную темы")}</p>
         </div>
-        <div class="widgets-split">
-          <div class="widgets-preview-card">
-            <div class="widgets-label"><span>предпросмотр (песочница, сеть ${def.network ? "разрешена" : "выключена"})</span>
-              <label class="widgets-net"><input type="checkbox" data-wnet ${def.network ? "checked" : ""}/> сеть</label></div>
-            <iframe class="widget-frame" sandbox="allow-scripts" srcdoc="${esc(previewDoc)}"></iframe>
-          </div>
-          <div class="widgets-code-card">
-            <div class="widgets-label"><span>HTML / CSS / JS виджета (можно создавать через MCP-агента: create_widget)</span></div>
-            <textarea class="slide-editor widget-code-ed" spellcheck="false">${esc(def.code)}</textarea>
-          </div>
+        <div class="widgets-actions">
+          <label class="widgets-net"><input type="checkbox" data-wnet ${def.network ? "checked" : ""}/> сеть</label>
+          <button class="pill" data-wtoggle-code>${showCode ? "скрыть код" : "код"}</button>
+          ${activeWidgetPath ? `<button class="pill danger" data-wdel>удалить</button>` : ""}
         </div>
-      </div>`;
+      </div>
+      <div class="widgets-stage">
+        <iframe class="widget-frame" sandbox="allow-scripts" srcdoc="${esc(previewDoc)}"></iframe>
+        ${showCode ? `<textarea class="slide-editor widget-code-ed" spellcheck="false">${esc(def.code)}</textarea>` : ""}
+      </div>
+      <p class="widgets-hint">Чтобы вставить этот виджет в документ, нажми «+ виджет» внутри заметки, доски или презентации.</p>`;
 
     const ta = root.querySelector<HTMLTextAreaElement>(".widget-code-ed");
     const frame = root.querySelector<HTMLIFrameElement>(".widget-frame");
@@ -207,20 +211,25 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
       renderMain();
     });
     root.onclick = (e) => {
-      const ins = (e.target as HTMLElement).closest<HTMLElement>("[data-winsert]");
-      if (!ins) return;
-      void (async () => {
-        if (!activeWidgetPath) await createFromDef(def);
-        const kind = ins.dataset.winsert;
-        if (kind === "note") await host.insertIntoNote(def.name);
-        else if (kind === "board") await host.insertIntoBoard(def.name);
-        else if (kind === "slide") await host.insertIntoSlide(def.name);
-      })();
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-wtoggle-code]")) { showCode = !showCode; renderMain(); return; }
+      if (t.closest("[data-wdel]") && activeWidgetPath) {
+        const victim = activeWidgetPath;
+        void (async () => {
+          await host.backend.trash(victim).catch(() => {});
+          activeWidgetPath = null;
+          await host.reload();
+          const next = findWidgetsDir(host.tree())?.notes[0];
+          if (next) await openWidget(next.path);
+          else { def = { ...STARTER_WIDGETS["калькулятор"] }; renderMain(); }
+        })();
+      }
     };
   }
 
   async function openWidget(path: string) {
     activeWidgetPath = path;
+    paintSidebar();
     const raw = await host.backend.read(path).catch(() => "");
     const fallback = path.split("/").pop()?.replace(/\.md$/i, "") ?? "виджет";
     def = parseWidgetFile(raw, fallback);
@@ -244,10 +253,10 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
     if (b.dataset.wact === "new") {
       void createFromDef({
         name: "новый виджет",
-        description: "Пользовательский HTML-виджет",
+        description: "Пользовательский HTML-виджет (светлая и тёмная тема)",
         version: "1.0",
         network: false,
-        code: `<div style="font:14px system-ui;padding:12px">Привет из виджета!</div>`,
+        code: `<div style="font:14px system-ui;padding:16px;color:var(--ink)">Привет из виджета!</div>`,
       });
     } else if (b.dataset.wstarter && STARTER_WIDGETS[b.dataset.wstarter]) {
       void createFromDef(STARTER_WIDGETS[b.dataset.wstarter]);
@@ -256,6 +265,7 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
     }
   };
 
+  paintSidebar();
   const dir = findWidgetsDir(host.tree());
   const first = dir?.notes[0];
   if (activeWidgetPath && dir?.notes.some((n) => n.path === activeWidgetPath)) {

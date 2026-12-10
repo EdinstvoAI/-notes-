@@ -7,6 +7,7 @@ import type { Api, Folder, Note } from "./api.ts";
 import { sanitizeWidgetHTML } from "./editor.ts";
 import { icon } from "./icons.ts";
 import { renderLatexMath } from "./math.ts";
+import { showMenu } from "./menu.ts";
 import { blurIn } from "./motion.ts";
 import { parseWidgetFile, WIDGETS_ROOT } from "./widgets.ts";
 
@@ -345,7 +346,6 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
             <button class="icon-button" data-snav="prev" title="назад">${icon("chevronLeft")}</button>
             <span class="slides-counter">${index + 1} / ${list.length}</span>
             <button class="icon-button" data-snav="next" title="вперёд">${icon("chevronRight")}</button>
-            <button class="icon-button" data-spdf title="экспорт в PDF">${icon("pdf")}</button>
           </div>
         </div>
         <div class="slides-head">
@@ -478,11 +478,41 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
 
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected) { removeEventListener("keydown", onKey); return; }
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "e" && selection.kind === "deck") {
+      e.preventDefault();
+      const all = slides().map((s) => ({ layout: slideLayout(s), html: renderSlideHTML(s, widgetCodes) }));
+      host.onExportPdf?.(title, all);
+      return;
+    }
     if (selection.kind !== "deck" || mode !== "present" || document.activeElement?.tagName === "TEXTAREA") return;
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
   };
   addEventListener("keydown", onKey);
+  const onMenuExport = () => {
+    if (!root.isConnected) { removeEventListener("notes-export-pdf", onMenuExport); return; }
+    if (selection.kind !== "deck") return;
+    const all = slides().map((s) => ({ layout: slideLayout(s), html: renderSlideHTML(s, widgetCodes) }));
+    host.onExportPdf?.(title || deckName(selection.path), all);
+  };
+  addEventListener("notes-export-pdf", onMenuExport);
+
+  sidebar.oncontextmenu = (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-deck]");
+    if (!row || !root.isConnected) return;
+    e.preventDefault();
+    const deckPath = row.dataset.deck!;
+    showMenu(e.clientX, e.clientY, [
+      {
+        label: "Экспорт в PDF…",
+        run: async () => {
+          await openDeck(deckPath);
+          const all = slides().map((s) => ({ layout: slideLayout(s), html: renderSlideHTML(s, widgetCodes) }));
+          host.onExportPdf?.(deckName(deckPath), all);
+        },
+      },
+    ]);
+  };
 
   async function openDeck(path: string) {
     selection = { kind: "deck", path };

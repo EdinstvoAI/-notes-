@@ -21,7 +21,7 @@ import { addFiles, mountVideo, selectVideo } from "./video";
 import { mountSync } from "./sync";
 import { mountMcp } from "./mcp";
 import { mountSafe } from "./safe";
-import { mountBoards, parseBoardMarkdown, serializeBoardMarkdown } from "./boards";
+import { mountBoards } from "./boards";
 import { mountSlides } from "./slides";
 import { mountWidgets, parseWidgetFile, WIDGETS_ROOT, type WidgetDef } from "./widgets";
 import { openPdfExport } from "./pdf";
@@ -368,15 +368,18 @@ function noteHTML(path: string): string {
   const title = path.split("/").pop()!.replace(/\.md$/, "");
   const n = words(state.text);
   return `<article class="note">
-    <input class="note-title" value="${esc(title)}" placeholder="без названия" spellcheck="false">
-    <div class="note-meta">изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}</div>
-    <div class="note-quick-bar">
-      <button class="note-qbtn" data-note-ins="table">+ таблица</button>
-      <button class="note-qbtn" data-note-ins="params">+ параметры</button>
-      <button class="note-qbtn" data-note-ins="math">+ формула</button>
-      <button class="note-qbtn" data-note-ins="compare">+ сравнение фото</button>
-    </div>
-    ${editorHTML(state.text)}
+    <header class="note-head">
+      <input class="note-title" value="${esc(title)}" placeholder="без названия" spellcheck="false">
+      <div class="note-meta">изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}</div>
+      <div class="note-quick-bar">
+        <button class="note-qbtn" data-note-ins="table">+ таблица</button>
+        <button class="note-qbtn" data-note-ins="params">+ параметры</button>
+        <button class="note-qbtn" data-note-ins="math">+ формула</button>
+        <button class="note-qbtn" data-note-ins="photo">+ фото</button>
+        <button class="note-qbtn" data-note-ins="widget">+ виджет</button>
+      </div>
+    </header>
+    <div class="note-scroll">${editorHTML(state.text)}</div>
   </article>`;
 }
 
@@ -388,7 +391,6 @@ function renderActions() {
     : state.section === "tasks" ? [["microphone", "надиктовать", "dictate"], ["plus", "новая задача", "new-task"]]
     : state.section === "video" && backend.inTauri ? [["plus", "добавить видео или аудио", "add-video"]]
     : [];
-  if (state.section === "notes" && state.selection.kind === "note") buttons.unshift(["pdf", "экспорт в PDF", "export-pdf"]);
   if (state.section === "notes" && state.selection.kind === "note" && prefs.intelligence && intelligenceReady) buttons.unshift(["spark", "кратко", "summary"]);
   actions.innerHTML = buttons.map(([g, help, act]) =>
     `<button class="icon-button" title="${help}" data-act="${act}">${icon(g)}</button>`).join("");
@@ -472,43 +474,6 @@ function mountSection() {
   const widgets = page.querySelector<HTMLElement>(".widgets-root");
   if (widgets) mountWidgets(widgets, sidebar, {
     backend, tree: () => state.tree, reload: async () => { await reload(); await syncWidgetCache(); }, onCrumb: setSectionCrumb,
-    insertIntoNote: async (widgetId) => {
-      const target = state.selection.kind === "note" ? state.selection.path : (state.tree?.notes[0]?.path ?? await backend.create("", "новая заметка"));
-      const cur = await backend.read(target).catch(() => "");
-      const block = `\n\n\`\`\`widget\nid: ${widgetId}\nstate: {}\n\`\`\`\n`;
-      await backend.write(target, `${cur.trimEnd()}${block}`);
-      await syncWidgetCache();
-      await openNote(target);
-    },
-    insertIntoBoard: async (widgetId) => {
-      const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === "доски");
-      let target = dir?.notes[0]?.path;
-      if (!target) {
-        try { await backend.createFolder("", "доски"); } catch { /* ok */ }
-        target = await backend.create("доски", "доска");
-      }
-      const cur = await backend.read(target).catch(() => "");
-      const doc = parseBoardMarkdown(cur, target.split("/").pop()?.replace(/\.md$/, "") ?? "доска");
-      doc.pages[0].items.push({ id: Math.random().toString(36).slice(2, 9), kind: "widget", x: 160, y: 140, w: 300, h: 170, text: widgetId });
-      await backend.write(target, serializeBoardMarkdown(doc));
-      await reload();
-      state.section = "boards";
-      render();
-    },
-    insertIntoSlide: async (widgetId) => {
-      const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === "презентации");
-      let target = dir?.notes[0]?.path;
-      if (!target) {
-        try { await backend.createFolder("", "презентации"); } catch { /* ok */ }
-        target = await backend.create("презентации", "презентация");
-      }
-      const cur = await backend.read(target).catch(() => "");
-      const block = `\n\n---\n\n## ${widgetId}\n\n\`\`\`widget\nid: ${widgetId}\n\`\`\`\n`;
-      await backend.write(target, `${cur.trimEnd()}${block}`);
-      await reload();
-      state.section = "slides";
-      render();
-    },
   });
   const sync = page.querySelector<HTMLElement>(".sync-root");
   if (sync) void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
@@ -713,17 +678,25 @@ app.addEventListener("click", async (e) => {
     page.querySelector<HTMLElement>("[data-pick]")?.click();
   } else if (el.dataset.act === "new-board" || el.dataset.act === "new-slide") {
     sectionAction?.();
-  } else if (el.dataset.act === "export-pdf" && state.selection.kind === "note") {
-    const title = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
-    openPdfExport({ title, kind: "note", markdown: state.text });
   } else if (el.dataset.noteIns && state.selection.kind === "note") {
-    const snippets: Record<string, string> = {
-      table: "\n\n| колонка 1 | колонка 2 |\n| --- | --- |\n| значение | значение |\n",
-      params: "\n\n```params\nцена = 1500\nколичество = 12\nитого = цена * количество\n```\n\nИтого: {{итого}} ₽\n",
-      math: "\n\n$$\nE = mc^2\n$$\n",
-      compare: "\n\n```compare\nbefore: ![до](https://notes.makark.ru/before.png)\nafter: ![после](https://notes.makark.ru/after.png)\nmode: slider\n```\n",
-    };
-    const chunk = snippets[el.dataset.noteIns] ?? "";
+    let chunk = "";
+    if (el.dataset.noteIns === "photo") {
+      const src = window.prompt("Вставьте путь или URL изображения:", "https://notes.makark.ru/preview.png");
+      if (!src?.trim()) return;
+      chunk = `\n\n![фото](${src.trim()})\n`;
+    } else if (el.dataset.noteIns === "widget") {
+      const names = [...widgetCache.keys()];
+      const pick = window.prompt(names.length ? `Имя виджета (${names.join(", ")}):` : "Имя виджета из раздела «виджеты»:", names[0] ?? "калькулятор");
+      if (!pick?.trim()) return;
+      chunk = `\n\n\`\`\`widget\nid: ${pick.trim()}\nstate: {}\n\`\`\`\n`;
+    } else {
+      const snippets: Record<string, string> = {
+        table: "\n\n| колонка 1 | колонка 2 |\n| --- | --- |\n| значение | значение |\n",
+        params: "\n\n```params\nцена = 1500\nколичество = 12\nитого = цена * количество\n```\n\nИтого: {{итого}} ₽\n",
+        math: "\n\n$$\nE = mc^2\n$$\n",
+      };
+      chunk = snippets[el.dataset.noteIns] ?? "";
+    }
     state.text = `${state.text.trimEnd()}${chunk}`;
     await backend.write(state.selection.path, state.text);
     lastKey = "";
@@ -973,6 +946,12 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
       undoable("дубль", () => backend.trash(copy));
       await reload(); render();
     } });
+    if (!folder) {
+      items.push({ label: "Экспорт в PDF…", run: async () => {
+        const md = await backend.read(path).catch(() => "");
+        openPdfExport({ title: path.split("/").pop()!.replace(/\.md$/, ""), kind: "note", markdown: md });
+      } });
+    }
     if (backend.inTauri) items.push({ label: revealLabel(), run: () => void backend.reveal(path) });
     items.push("divider");
     items.push({ label: "Удалить", danger: true, run: async () => {
@@ -1037,6 +1016,12 @@ window.addEventListener("keydown", (e) => {
     && !(e.target as HTMLElement).closest(".note-text, input, textarea")) { e.preventDefault(); void undo(); return; }
   if (!(e.ctrlKey || e.metaKey)) return;
   if (e.key.toLowerCase() === "k") { e.preventDefault(); searchShown() ? closeSearch() : openSearch(); return; }
+  if (e.shiftKey && e.key.toLowerCase() === "e" && state.section === "notes" && state.selection.kind === "note") {
+    e.preventDefault();
+    const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
+    openPdfExport({ title: t, kind: "note", markdown: state.text });
+    return;
+  }
   if (e.key.toLowerCase() === "w" && state.selection.kind === "note") { e.preventDefault(); closeTab(state.selection.path); return; }
   if (e.key.toLowerCase() === "n") { e.preventDefault(); actions.querySelector<HTMLButtonElement>('[data-act="new-note"]')?.click(); }
 });
@@ -1107,6 +1092,14 @@ export const shell = { get backend() { return backend; }, get state() { return s
   // своих несохранённых правок в ней нет, иначе своё не затираем (сохранится через полсекунды).
   if (backend.inTauri) {
     const { listen } = await import("@tauri-apps/api/event");
+    void listen("menu-export-pdf", () => {
+      if (state.section === "notes" && state.selection.kind === "note") {
+        const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
+        openPdfExport({ title: t, kind: "note", markdown: state.text });
+      } else if (state.section === "slides") {
+        window.dispatchEvent(new CustomEvent("notes-export-pdf"));
+      }
+    });
     void listen<string[]>("vault-changed", async (e) => {
       await reload();
       const open = state.section === "notes" && state.selection.kind === "note" ? state.selection.path : null;
