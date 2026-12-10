@@ -66,7 +66,7 @@ body {
 button { font: inherit; color: inherit; letter-spacing: inherit; background: none; border: 0; cursor: default; }
 .dot { display: block; flex: none; }
 
-#app { position: relative; width: 100%; height: 100%; min-width: 870px; min-height: 760px; overflow: hidden; }
+#app { position: relative; width: 100%; height: 100%; min-width: 820px; min-height: 0; overflow: hidden; }
 
 /* ——— появление: шапка, панель и лист по очереди из размытия, чуть снизу ——— */
 .arrive { opacity: 0; filter: blur(12px); transform: translateY(14px);
@@ -88,7 +88,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: inset 0 0 0 1px var(--edge-soft), inset 0 1px 0 0 var(--edge);
   display: flex; align-items: center; }
-.brand { flex: 0 1 417px; width: 417px; min-width: 240px; }
+.brand { flex: none; width: 417px; }
 .logo { position: absolute; left: 15px; font: 15px "Martian Logo"; letter-spacing: -0.05em; color: rgb(var(--fg)); }
 .search { position: absolute; left: 146px; right: 15px; height: 30px; border-radius: 15px; display: flex;
   align-items: center; gap: 6px; padding: 0 10px; background: rgba(var(--bg), 0.65); color: var(--gray);
@@ -97,7 +97,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .search span { flex: 1; text-align: left; }
 .keycap { font: 11px "Martian", system-ui; letter-spacing: var(--track); color: rgba(var(--fg), 0.55); padding: 2px 6px; border-radius: 4px; background: rgba(var(--bg), 0.8); }
 
-.sections { margin-left: 15px; padding: 0 11px; gap: 10px; }
+.sections { margin-left: 15px; margin-right: 15px; padding: 0 11px; gap: 10px; }
 .section { height: 26px; min-width: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 8px;
   opacity: 0.3; transition: opacity .25s var(--smooth), background-color .25s var(--smooth); }
 .section:hover { opacity: 1; background: rgba(var(--bg), 0.06); }
@@ -108,9 +108,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .topbar { overflow: hidden; }
 .topbar:not([data-fit="full"]) .sync span { display: none; }
 .topbar[data-fit="hybrid"] .sections { gap: 6px; }
-.topbar[data-fit="icons"] .sections { gap: 3px; padding: 0 8px; margin-left: 10px; }
+.topbar[data-fit="icons"] .sections { gap: 3px; padding: 0 8px; margin-left: 10px; margin-right: 10px; }
 .topbar[data-fit="icons"] .section { min-width: 28px; }
-.topbar[data-fit="icons"] .brand { min-width: 240px; }
+.topbar[data-fit="icons"] .brand { flex: 0 1 417px; min-width: 240px; }
 .topbar[data-fit="icons"] .search { left: 118px; right: 10px; }
 .topbar[data-fit="hybrid"] .section:not(.active), .topbar[data-fit="icons"] .section { padding: 0; justify-content: center; }
 .topbar[data-fit="hybrid"] .section:not(.active) span, .topbar[data-fit="icons"] .section span { display: none; }
@@ -508,7 +508,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .pin-card .pin-cells { margin-top: 21px; }
 
 /* ——— видео (VideoScreen на маке) ——— */
-.video { padding: 36px 58px 40px; max-width: calc(832px + 116px); }
+.video { padding: 36px 24px 40px 56px; }
 .video h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; }
 .video-sub { margin-top: 6px; color: var(--gray); } .video-sub.error { color: var(--coral); }
 .drop-zone { position: relative; margin-top: 40px; width: 100%; height: 260px; border-radius: 28px; overflow: hidden;
@@ -792,7 +792,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s var(--smooth); }
 .hover-hint.shown { opacity: 1; }
 /* Видео как VideoScreen: зона 148, радиус 30, кант; строки 48 с линией; группы 15 pt. */
-.drop-zone { height: 148px; margin-top: 46px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+.drop-zone { width: 100%; height: 148px; margin-top: 46px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   box-shadow: inset 0 0 0 1px var(--edge-soft); transition: transform .3s var(--smooth), box-shadow .3s var(--smooth); }
 .drop-zone > .dot { position: relative; color: var(--ink); }
 .drop-zone b { font: 15px "Martian Heading"; letter-spacing: var(--track); color: var(--ink); }
@@ -859,7 +859,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ev) 14%, transparent); }
 .cal-event.apple small { color: color-mix(in srgb, var(--ev) 75%, var(--ink)); }
 .cal-chip[style*="--ev"] { background: color-mix(in srgb, var(--ev) 20%, transparent); }
-.cal-grant { margin-top: 40px; padding: 10px 15px; border-radius: 999px; font-size: 13px; background: var(--primary); color: var(--on-primary); }
+.cal-grant { align-self: flex-start; margin-top: 24px; padding: 10px 18px; border-radius: 999px; font-size: 13px; background: var(--primary); color: var(--on-primary); }
 .cal-grant:active { transform: scale(.96); }
 .row.cal-list { height: 28px; padding-left: 8px; }
 .cal-check { width: 14px; height: 14px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1.5px var(--ev); background: var(--ev); position: relative; }
@@ -908,10 +908,10 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .beta-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 6px; font-size: 11px; color: var(--gray); }
 .beta-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-style: normal;
   font: 10px/1 "Martian", system-ui; color: var(--coral); background: rgba(229, 77, 51, 0.12); vertical-align: middle; }
-.page:has(.boards-root), .page:has(.slides-root) { overflow: hidden; padding: 0; -webkit-mask-image: none; mask-image: none; }
-.content:has(.boards-root)::before,
+.page:has(.board-root), .page:has(.slides-top) { overflow: hidden; padding: 0; -webkit-mask-image: none; mask-image: none; }
+.content:has(.board-root)::before,
 .content:has(.cal-root)::before,
-.content:has(.slides-root)::before { display: none; }
+.content:has(.slides-top)::before { display: none; }
 .boards-root, .board-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
 /* Две компактные кнопки в одну строку сверху сайдбара (Доски / Презентации) */
 .side-quick { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -971,6 +971,33 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .board-inline-edit { width: 100%; min-height: 70px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; resize: none; user-select: text; }
 
 /* Нижняя стеклянная панель доски по референсу 885:129395: 4 капсулы + объёмные инструменты рисования */
+.board-item.selected { box-shadow: 0 0 0 2px var(--coral), 0 4px 16px rgba(0, 0, 0, 0.08); }
+.board-port { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--bg)); border: 2px solid var(--coral);
+  opacity: 0; cursor: crosshair; transition: opacity .15s, transform .15s; z-index: 3; }
+.board-item:hover .board-port, .board-item.selected .board-port { opacity: 1; }
+.board-port:hover { transform: scale(1.3); background: var(--coral); }
+.board-port.n { left: 50%; top: -5px; margin-left: -5px; }
+.board-port.s { left: 50%; bottom: -5px; margin-left: -5px; }
+.board-port.e { right: -5px; top: 50%; margin-top: -5px; }
+.board-port.w { left: -5px; top: 50%; margin-top: -5px; }
+.board-palette { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 5;
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
+  background: rgba(var(--sheet), 0.78); }
+.board-palette[hidden] { display: none; }
+.palette-dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(var(--fg), 0.14);
+  transition: transform .15s var(--smooth), box-shadow .15s; }
+.palette-dot:hover { transform: scale(1.18); }
+.palette-dot.active { box-shadow: 0 0 0 2px rgb(var(--bg)), 0 0 0 3.5px var(--coral); }
+.board-pin-wrap { position: absolute; z-index: 4; }
+.board-pin { width: 28px; height: 28px; border-radius: 14px 14px 14px 4px; background: var(--coral); color: #fff;
+  font: 12px/1 "Martian Heading"; display: grid; place-items: center; box-shadow: 0 3px 10px rgba(229, 77, 51, 0.35);
+  transition: transform .18s var(--smooth); }
+.board-pin:hover, .board-pin.open { transform: scale(1.08); }
+.board-comment-pop { position: absolute; left: 36px; top: -4px; width: 240px; padding: 12px; border-radius: 16px;
+  background: rgba(var(--bg), 0.9); display: flex; flex-direction: column; gap: 8px; }
+.board-comment-text { width: 100%; min-height: 58px; border: 0; outline: 0; background: transparent; color: var(--ink);
+  font: 12px/1.45 "Martian", system-ui; resize: none; user-select: text; }
+.board-comment-acts { display: flex; justify-content: flex-end; gap: 6px; }
 .board-dock { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 4; display: flex; align-items: flex-end; gap: 8px; }
 .board-dock-group { position: relative; height: 60px; padding: 6px; border-radius: 20px; display: flex; align-items: center; gap: 4px;
   background: rgba(var(--sheet), 0.72); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
@@ -990,7 +1017,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 /* ——— презентации (beta): верхняя строка 36 px как во всех разделах, содержимое прижато влево, как в календаре ——— */
 .slides-root { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; padding: 13px 15px 20px; gap: 14px; }
 .slides-top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; gap: 12px; }
-.slides-head { display: flex; align-items: center; gap: 16px; padding-left: 9px; }
+.slides-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding-left: 9px; }
 .slides-head h1 { font: 26px "Martian Heading"; letter-spacing: var(--track); font-weight: normal; display: flex; align-items: center; gap: 10px; }
 .slides-controls { display: flex; align-items: center; gap: 6px; flex: none; }
 .slides-controls .cal-modes { margin-right: 6px; }
@@ -1002,11 +1029,11 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .slide-card.layout-center { align-items: center; text-align: center; }
 .slide-card.layout-columns { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 16px 28px; }
 .slide-card.layout-columns > h1, .slide-card.layout-columns > h2 { grid-column: 1 / -1; }
-.slide-card.slide-in-next { animation: slide-next .45s var(--smooth); }
-.slide-card.slide-in-prev { animation: slide-prev .45s var(--smooth); }
-@keyframes slide-next { from { opacity: 0; filter: blur(10px); transform: translateX(28px) scale(.985); } to { opacity: 1; filter: none; transform: none; } }
-@keyframes slide-prev { from { opacity: 0; filter: blur(10px); transform: translateX(-28px) scale(.985); } to { opacity: 1; filter: none; transform: none; } }
-.slide-templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-left: 9px; }
+.slide-card.slide-in-next { animation: slide-next .32s var(--smooth); will-change: transform, opacity; }
+.slide-card.slide-in-prev { animation: slide-prev .32s var(--smooth); will-change: transform, opacity; }
+@keyframes slide-next { from { opacity: 0; transform: translate3d(26px, 0, 0) scale(.985); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes slide-prev { from { opacity: 0; transform: translate3d(-26px, 0, 0) scale(.985); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+.slide-templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .slide-tpl-btn { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 11px; color: var(--ink);
   background: rgba(var(--sheet), 0.55); transition: transform .18s var(--smooth), color .2s; }
 .slide-tpl-btn:hover { transform: scale(1.02); }

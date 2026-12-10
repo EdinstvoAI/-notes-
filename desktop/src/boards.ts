@@ -28,11 +28,19 @@ export interface BoardStroke {
   points: [number, number][];
 }
 
+export interface BoardConnection {
+  id: string;
+  from: string;
+  to: string;
+  color?: string;
+}
+
 export interface BoardPage {
   id: string;
   name: string;
   items: BoardItem[];
   strokes: BoardStroke[];
+  connections?: BoardConnection[];
 }
 
 export interface BoardDoc {
@@ -51,6 +59,7 @@ export interface BoardsHost {
 
 const ROOT = "доски";
 const STICKY_COLORS = ["#FFE4DE", "#FFF3C4", "#DDF3E4", "#E2EEFF"];
+const PALETTE = ["#1D1D1F", "#E54D33", "#FFB84D", "#34C759", "#3B82F6", "#A855F7", "#FFF3C4", "#FFE4DE", "#DDF3E4", "#E2EEFF"];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -121,6 +130,11 @@ export function serializeBoardMarkdown(doc: BoardDoc): string {
       lines.push(`- **${label}:** ${item.text.replace(/\n+/g, " / ").trim() || "…"}`);
     }
     if (p.strokes.length) lines.push(`- **штрихи:** ${p.strokes.length}`);
+    for (const c of p.connections ?? []) {
+      const a = p.items.find((i) => i.id === c.from)?.text.split("\n")[0] || c.from;
+      const b = p.items.find((i) => i.id === c.to)?.text.split("\n")[0] || c.to;
+      lines.push(`- **связь:** ${a} → ${b}`);
+    }
     lines.push("");
   }
   lines.push("```board", JSON.stringify(doc, null, 2), "```", "");
@@ -165,6 +179,10 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   let pan = { x: 0, y: 0 };
   let zoom = 1;
   let pageIdx = 0;
+  let selectedId: string | null = null;
+  let openCommentId: string | null = null;
+  let activeColor = "#E54D33";
+  let draftConn: { from: string; x: number; y: number } | null = null;
   let doc: BoardDoc = {
     title: "доска",
     pages: [
@@ -235,13 +253,68 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     return "M " + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ");
   }
 
+  function itemEdgePoint(it: BoardItem, towardX: number, towardY: number): [number, number] {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    const dx = towardX - cx, dy = towardY - cy;
+    if (Math.abs(dx) * it.h > Math.abs(dy) * it.w) {
+      return [dx >= 0 ? it.x + it.w : it.x, cy];
+    }
+    return [cx, dy >= 0 ? it.y + it.h : it.y];
+  }
+
+  function connPath(x1: number, y1: number, x2: number, y2: number): string {
+    const dx = (x2 - x1) * 0.45;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+
+  function paintSvg() {
+    const svg = root.querySelector<SVGSVGElement>(".board-strokes");
+    if (!svg) return;
+    const p = curPage();
+    const conns = (p.connections ?? []).map((c) => {
+      const a = p.items.find((i) => i.id === c.from);
+      const b = p.items.find((i) => i.id === c.to);
+      if (!a || !b) return "";
+      const [x1, y1] = itemEdgePoint(a, b.x + b.w / 2, b.y + b.h / 2);
+      const [x2, y2] = itemEdgePoint(b, a.x + a.w / 2, a.y + a.h / 2);
+      const col = esc(c.color || "#86868B");
+      return `<path class="board-conn" data-conn="${esc(c.id)}" d="${connPath(x1, y1, x2, y2)}" fill="none" stroke="${col}" stroke-width="2" marker-end="url(#board-arrow)"/>`;
+    }).join("");
+    let draft = "";
+    if (draftConn) {
+      const a = p.items.find((i) => i.id === draftConn!.from);
+      if (a) {
+        const [x1, y1] = itemEdgePoint(a, draftConn.x, draftConn.y);
+        draft = `<path d="${connPath(x1, y1, draftConn.x, draftConn.y)}" fill="none" stroke="#E54D33" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#board-arrow)"/>`;
+      }
+    }
+    const strokes = p.strokes.map((s) => {
+      const w = s.kind === "marker" ? 16 : s.kind === "fineliner" ? 4 : 2;
+      const op = s.kind === "marker" ? 0.36 : 0.92;
+      return `<path data-stroke="${esc(s.id)}" d="${strokePath(s.points)}" fill="none" stroke="${esc(s.color)}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }).join("");
+    svg.innerHTML = `<defs><marker id="board-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="context-stroke" /></marker></defs>${conns}${draft}${strokes}`;
+  }
+
+  function paintPalette() {
+    const bar = root.querySelector<HTMLElement>(".board-palette");
+    if (!bar) return;
+    const show = tool === "pen" || tool === "fineliner" || tool === "marker" || tool === "sticky" || tool === "shape" || selectedId !== null;
+    bar.hidden = !show;
+    if (!show) return;
+    const sel = selectedId ? curPage().items.find((i) => i.id === selectedId) : null;
+    const cur = sel?.color ?? activeColor;
+    bar.innerHTML = PALETTE.map((c) =>
+      `<button class="palette-dot${c.toLowerCase() === cur.toLowerCase() ? " active" : ""}" data-color="${c}" style="background:${c}" title="${c}"></button>`
+    ).join("");
+  }
+
   function paintCanvas() {
     const stage = root.querySelector<HTMLElement>(".board-stage");
     const world = root.querySelector<HTMLElement>(".board-world");
-    const svg = root.querySelector<SVGSVGElement>(".board-strokes");
     const itemsLayer = root.querySelector<HTMLElement>(".board-items");
     const zoomLabel = root.querySelector<HTMLElement>(".board-zoom-val");
-    if (!stage || !world || !svg || !itemsLayer) return;
+    if (!stage || !world || !itemsLayer) return;
 
     const p = curPage();
     const step = Math.max(14, Math.round(24 * zoom));
@@ -251,29 +324,50 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     world.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
     if (zoomLabel) zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
 
-    svg.innerHTML = p.strokes.map((s) => {
-      const w = s.kind === "marker" ? 16 : s.kind === "fineliner" ? 4 : 2;
-      const op = s.kind === "marker" ? 0.36 : 0.92;
-      return `<path data-stroke="${esc(s.id)}" d="${strokePath(s.points)}" fill="none" stroke="${esc(s.color)}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
-    }).join("");
+    paintSvg();
+    paintPalette();
 
+    let commentNum = 0;
+    const ports = `<i class="board-port n" data-port="n" title="соединить"></i><i class="board-port e" data-port="e" title="соединить"></i><i class="board-port s" data-port="s" title="соединить"></i><i class="board-port w" data-port="w" title="соединить"></i>`;
     itemsLayer.innerHTML = p.items.map((it) => {
+      const sel = it.id === selectedId ? " selected" : "";
+      if (it.kind === "comment") {
+        commentNum += 1;
+        const opened = openCommentId === it.id;
+        return `<div class="board-pin-wrap" data-item="${esc(it.id)}" style="left:${it.x}px;top:${it.y}px">
+          <button class="board-pin${opened ? " open" : ""}" data-pin="${esc(it.id)}" title="комментарий">${commentNum}</button>
+          ${opened ? `<div class="board-comment-pop">
+            <textarea class="board-comment-text" data-comment-edit="${esc(it.id)}" placeholder="комментарий…">${esc(it.text)}</textarea>
+            <div class="board-comment-acts">
+              <button class="quiet-pill" data-del="${esc(it.id)}">решено</button>
+              <button class="quiet-pill" data-pin-close>закрыть</button>
+            </div>
+          </div>` : ""}
+        </div>`;
+      }
       const style = `left:${it.x}px;top:${it.y}px;width:${it.w}px;min-height:${it.h}px;${it.color ? `background:${esc(it.color)};` : ""}`;
       if (it.kind === "table") {
         const rows = (it.text || "колонка 1 | колонка 2\nзначение | значение").split("\n").map((r) => r.split("|").map((c) => c.trim()));
-        return `<div class="board-item kind-table" data-item="${esc(it.id)}" style="${style}">
+        return `<div class="board-item kind-table${sel}" data-item="${esc(it.id)}" style="${style}">
           <table>${rows.map((r, ri) => `<tr>${r.map((c) => (ri === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`).join("")}</table>
-          <button class="board-item-del" data-del="${esc(it.id)}" title="удалить">×</button></div>`;
+          ${ports}<button class="board-item-del" data-del="${esc(it.id)}" title="удалить">×</button></div>`;
       }
-      return `<div class="board-item kind-${it.kind}" data-item="${esc(it.id)}" style="${style}">
+      return `<div class="board-item kind-${it.kind}${sel}" data-item="${esc(it.id)}" style="${style}">
         <div class="board-item-text">${esc(it.text)}</div>
-        <button class="board-item-del" data-del="${esc(it.id)}" title="удалить">×</button>
+        ${ports}<button class="board-item-del" data-del="${esc(it.id)}" title="удалить">×</button>
       </div>`;
     }).join("");
+    itemsLayer.querySelectorAll<HTMLTextAreaElement>("[data-comment-edit]").forEach((ta) => {
+      ta.addEventListener("input", () => {
+        const it = curPage().items.find((i) => i.id === ta.dataset.commentEdit);
+        if (it) { it.text = ta.value; scheduleSave(); }
+      });
+    });
   }
 
   function paintToolbar() {
     root.querySelectorAll<HTMLElement>("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
+    paintPalette();
   }
 
   function renderOverview(folder: Folder | null) {
@@ -285,7 +379,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     host.onCrumb(isRoot ? "все доски" : folder.path.replace(/^доски\//, "").replaceAll("/", " / "));
     paintSidebar();
     root.innerHTML = `<div class="overview">
-      <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
+      <h1>${esc(title)}</h1>
       <p class="counts">${plural(folders.length, "папка", "папки", "папок")} | ${plural(total, "доска", "доски", "досок")}</p>
       <div class="cards">
         ${folders.map((c) => `<button class="card" data-open-bfolder="${esc(c.path)}">${FOLDER_SHAPE}<b>${esc(c.name)}</b><small>${plural(c.note_count, "доска", "доски", "досок")}</small></button>`).join("")}
@@ -325,6 +419,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
             <div class="board-items"></div>
           </div>
         </div>
+        <div class="board-palette" hidden role="toolbar" aria-label="цвет"></div>
         <div class="board-dock" role="toolbar" aria-label="инструменты доски">
           <div class="board-dock-group">
             <button class="dock-btn${tool === "cursor" ? " active" : ""}" data-tool="cursor" title="курсор (V)">${icon("cursor")}</button>
@@ -379,8 +474,35 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         paintCanvas();
         return;
       }
+      const col = (e.target as HTMLElement).closest<HTMLElement>("[data-color]");
+      if (col) {
+        activeColor = col.dataset.color!;
+        if (selectedId) {
+          const it = curPage().items.find((i) => i.id === selectedId);
+          if (it) { it.color = activeColor; scheduleSave(); paintCanvas(); }
+        } else {
+          paintPalette();
+        }
+        return;
+      }
+      const pin = (e.target as HTMLElement).closest<HTMLElement>("[data-pin]");
+      if (pin) {
+        openCommentId = openCommentId === pin.dataset.pin ? null : pin.dataset.pin!;
+        paintCanvas();
+        return;
+      }
+      if ((e.target as HTMLElement).closest("[data-pin-close]")) { openCommentId = null; paintCanvas(); return; }
       const del = (e.target as HTMLElement).closest<HTMLElement>("[data-del]");
-      if (del) { curPage().items = curPage().items.filter((i) => i.id !== del.dataset.del); paintCanvas(); scheduleSave(); }
+      if (del) {
+        const id = del.dataset.del!;
+        const p = curPage();
+        p.items = p.items.filter((i) => i.id !== id);
+        if (p.connections) p.connections = p.connections.filter((c) => c.from !== id && c.to !== id);
+        if (selectedId === id) selectedId = null;
+        if (openCommentId === id) openCommentId = null;
+        paintCanvas();
+        scheduleSave();
+      }
     };
 
     stage.addEventListener("wheel", (e) => {
@@ -408,18 +530,53 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     });
 
     stage.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest(".board-inline-edit, .board-item-del")) return;
+      if (e.button !== 0 || (e.target as HTMLElement).closest(".board-inline-edit, .board-item-del, .board-comment-pop, .board-pin")) return;
       const p = curPage();
+      const port = (e.target as HTMLElement).closest<HTMLElement>(".board-port");
+      if (port) {
+        const fromEl = port.closest<HTMLElement>(".board-item");
+        if (!fromEl) return;
+        const fromId = fromEl.dataset.item!;
+        const [wx, wy] = toWorld(stage, e.clientX, e.clientY);
+        draftConn = { from: fromId, x: wx, y: wy };
+        paintSvg();
+        const move = (me: PointerEvent) => {
+          const [mx, my] = toWorld(stage, me.clientX, me.clientY);
+          draftConn = { from: fromId, x: mx, y: my };
+          paintSvg();
+        };
+        const up = (ue: PointerEvent) => {
+          removeEventListener("pointermove", move);
+          removeEventListener("pointerup", up);
+          const targetEl = document.elementFromPoint(ue.clientX, ue.clientY)?.closest<HTMLElement>(".board-item");
+          const toId = targetEl?.dataset.item;
+          if (toId && toId !== fromId) {
+            p.connections ??= [];
+            if (!p.connections.some((c) => c.from === fromId && c.to === toId)) {
+              p.connections.push({ id: uid(), from: fromId, to: toId, color: activeColor });
+              scheduleSave();
+            }
+          }
+          draftConn = null;
+          paintSvg();
+        };
+        addEventListener("pointermove", move);
+        addEventListener("pointerup", up);
+        return;
+      }
       const box = (e.target as HTMLElement).closest<HTMLElement>(".board-item");
       if (tool === "cursor" && box) {
         const item = p.items.find((i) => i.id === box.dataset.item);
         if (!item) return;
+        if (selectedId !== item.id) { selectedId = item.id; paintCanvas(); }
+        const liveBox = stage.querySelector<HTMLElement>(`.board-item[data-item="${item.id}"]`) ?? box;
         const startX = e.clientX, startY = e.clientY, ox = item.x, oy = item.y;
         const move = (me: PointerEvent) => {
           item.x = Math.round(ox + (me.clientX - startX) / zoom);
           item.y = Math.round(oy + (me.clientY - startY) / zoom);
-          box.style.left = `${item.x}px`;
-          box.style.top = `${item.y}px`;
+          liveBox.style.left = `${item.x}px`;
+          liveBox.style.top = `${item.y}px`;
+          paintSvg();
         };
         const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); scheduleSave(); };
         addEventListener("pointermove", move);
@@ -427,6 +584,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         return;
       }
       if (tool === "hand" || (tool === "cursor" && !box)) {
+        if (selectedId || openCommentId) { selectedId = null; openCommentId = null; paintCanvas(); }
         const startX = e.clientX, startY = e.clientY, ox = pan.x, oy = pan.y;
         const move = (me: PointerEvent) => { pan.x = ox + (me.clientX - startX); pan.y = oy + (me.clientY - startY); paintCanvas(); };
         const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
@@ -442,26 +600,29 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         return;
       }
       if (tool === "pen" || tool === "fineliner" || tool === "marker") {
-        const color = tool === "marker" ? "#FFB84D" : tool === "fineliner" ? "#E54D33" : "#1D1D1F";
+        const color = activeColor || (tool === "marker" ? "#FFB84D" : tool === "fineliner" ? "#E54D33" : "#1D1D1F");
         const stroke: BoardStroke = { id: uid(), kind: tool, color, points: [[wx, wy]] };
         p.strokes.push(stroke);
-        paintCanvas();
-        const move = (me: PointerEvent) => { stroke.points.push(toWorld(stage, me.clientX, me.clientY)); paintCanvas(); };
+        paintSvg();
+        const move = (me: PointerEvent) => { stroke.points.push(toWorld(stage, me.clientX, me.clientY)); paintSvg(); };
         const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); scheduleSave(); };
         addEventListener("pointermove", move);
         addEventListener("pointerup", up);
         return;
       }
       const defaults: Record<BoardItem["kind"], Partial<BoardItem>> = {
-        sticky: { w: 184, h: 128, text: "новый стикер", color: STICKY_COLORS[p.items.length % STICKY_COLORS.length] },
-        shape: { w: 180, h: 96, text: "блок схемы" },
+        sticky: { w: 184, h: 128, text: "новый стикер", color: STICKY_COLORS.includes(activeColor) ? activeColor : STICKY_COLORS[p.items.length % STICKY_COLORS.length] },
+        shape: { w: 180, h: 96, text: "блок схемы", color: undefined },
         text: { w: 200, h: 42, text: "подпись" },
         table: { w: 260, h: 92, text: "этап | статус\nидея | готово" },
-        comment: { w: 210, h: 72, text: "комментарий" },
+        comment: { w: 28, h: 28, text: "" },
       };
       const kind = tool as BoardItem["kind"];
       const d = defaults[kind];
-      p.items.push({ id: uid(), kind, x: Math.round(wx - (d.w ?? 160) / 2), y: Math.round(wy - (d.h ?? 80) / 2), w: d.w!, h: d.h!, text: d.text!, color: d.color });
+      const newId = uid();
+      p.items.push({ id: newId, kind, x: Math.round(wx - (d.w ?? 160) / 2), y: Math.round(wy - (d.h ?? 80) / 2), w: d.w!, h: d.h!, text: d.text!, color: d.color });
+      if (kind === "comment") openCommentId = newId;
+      else selectedId = newId;
       tool = "cursor";
       paintToolbar();
       paintCanvas();

@@ -175,7 +175,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     host.onCrumb(isRoot ? "все презентации" : folder.path.replace(/^презентации\//, "").replaceAll("/", " / "));
     paintSidebar();
     root.innerHTML = `<div class="overview">
-      <h1>${esc(heading)} <span class="beta-tag">beta</span></h1>
+      <h1>${esc(heading)}</h1>
       <p class="counts">${plural(folders.length, "папка", "папки", "папок")} | ${plural(total, "презентация", "презентации", "презентаций")}</p>
       <div class="cards">
         ${folders.map((c) => `<button class="card" data-open-sfolder="${esc(c.path)}">${FOLDER_SHAPE}<b>${esc(c.name)}</b><small>${plural(c.note_count, "презентация", "презентации", "презентаций")}</small></button>`).join("")}
@@ -218,16 +218,17 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
           </div>
         </div>
         <div class="slides-head">
-          <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
+          <h1>${esc(title)}</h1>
+          <div class="slide-templates">
+            <button class="slide-tpl-btn" data-tpl="title">+ титульный</button>
+            <button class="slide-tpl-btn" data-tpl="bullets">+ список</button>
+            <button class="slide-tpl-btn" data-tpl="columns">+ две колонки</button>
+            <button class="slide-tpl-btn" data-tpl="image">+ с картинкой</button>
+          </div>
         </div>
         ${mode === "present"
-          ? `<div class="slide-stage"><article class="slide-card layout-${slideLayout(list[index])}${dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : " blur-in"}">${renderSlideHTML(list[index])}</article></div>`
-          : `<div class="slide-templates">
-              <button class="slide-tpl-btn" data-tpl="title">+ титульный</button>
-              <button class="slide-tpl-btn" data-tpl="bullets">+ список</button>
-              <button class="slide-tpl-btn" data-tpl="columns">+ две колонки</button>
-              <button class="slide-tpl-btn" data-tpl="image">+ с картинкой</button>
-            </div><textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
+          ? `<div class="slide-stage"><article class="slide-card layout-${slideLayout(list[index])}${dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : ""}">${renderSlideHTML(list[index])}</article></div>`
+          : `<textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
         <div class="slide-strip" role="tablist" aria-label="слайды">
           ${list.map((s, i) => {
             const label = s.split("\n")[0].replace(/^#+\s*/, "").trim() || `слайд ${i + 1}`;
@@ -266,7 +267,15 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       const n = (e.target as HTMLElement).closest<HTMLElement>("[data-snav]");
       if (n) { go(n.dataset.snav === "next" ? 1 : -1); return; }
       const sl = (e.target as HTMLElement).closest<HTMLElement>("[data-slide]");
-      if (sl) { const target = Number(sl.dataset.slide); dir = target > index ? "next" : target < index ? "prev" : "none"; index = target; mode = "present"; renderDeck(); return; }
+      if (sl) {
+        const target = Number(sl.dataset.slide);
+        if (target === index && mode === "present") return;
+        dir = target > index ? "next" : target < index ? "prev" : "none";
+        index = target;
+        if (mode === "present") patchSlide();
+        else { mode = "present"; renderDeck(); }
+        return;
+      }
       if ((e.target as HTMLElement).closest("[data-add-slide]")) {
         raw = `${raw.trimEnd()}\n\n---\n\n## новый слайд\n\n- пункт 1\n`;
         index = slides().length - 1;
@@ -282,13 +291,27 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     else renderDeck();
   }
 
+  /** Плавное перелистывание без пересоздания WebGL-кнопок вокруг слайда. */
+  function patchSlide() {
+    const list = slides();
+    const stage = root.querySelector<HTMLElement>(".slide-stage");
+    const counter = root.querySelector<HTMLElement>(".slides-counter");
+    if (!stage || mode !== "present") { renderDeck(); return; }
+    const cls = dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : "";
+    stage.innerHTML = `<article class="slide-card layout-${slideLayout(list[index])}${cls}">${renderSlideHTML(list[index])}</article>`;
+    if (counter) counter.textContent = `${index + 1} / ${list.length}`;
+    root.querySelectorAll<HTMLElement>(".slide-thumb[data-slide]").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.slide) === index);
+    });
+  }
+
   const go = (delta: number) => {
     const list = slides();
     const next = Math.max(0, Math.min(list.length - 1, index + delta));
     if (next === index) return;
     dir = delta > 0 ? "next" : "prev";
     index = next;
-    renderDeck();
+    patchSlide();
   };
 
   const onKey = (e: KeyboardEvent) => {

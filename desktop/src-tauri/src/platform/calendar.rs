@@ -62,12 +62,26 @@ mod mac {
         State { supported: true, access }
     }
 
-    /// Системный вопрос «дать доступ к календарю». Ждёт ответа человека.
+    /// Системный вопрос «дать доступ к календарю». Ждёт ответа человека; при отказе открывает Системные настройки.
     pub fn request() -> bool {
+        if state().access == "denied" {
+            let _ = std::process::Command::new("open")
+                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
+                .spawn();
+            return false;
+        }
+        let s = store();
         let (tx, rx) = std::sync::mpsc::channel();
         let block = RcBlock::new(move |granted: Bool, _e: *mut NSError| { let _ = tx.send(granted.as_bool()); });
-        unsafe { store().requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&block)) };
-        rx.recv().unwrap_or(false)
+        unsafe { s.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&block)) };
+        let ok = rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap_or(false);
+        drop(s);
+        if !ok {
+            let _ = std::process::Command::new("open")
+                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
+                .spawn();
+        }
+        ok
     }
 
     fn hex(c: &EKCalendar) -> String {

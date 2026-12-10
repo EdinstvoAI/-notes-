@@ -144,9 +144,13 @@ function fitHeader() {
   nav.querySelectorAll<HTMLElement>(".section").forEach((b) => { const l = b.querySelector("span")!; if (l.offsetWidth) left.set(b.dataset.section!, l.offsetLeft); });
   for (const fit of FITS) {
     topbar.dataset.fit = fit;
-    // Оптические canvas выступают за капсулы и увеличивают scrollWidth, хотя кнопки уже помещаются.
-    const edge = topbar.getBoundingClientRect().right;
-    if ([...topbar.children].every(child => child.getBoundingClientRect().right <= edge + 0.5)) break;
+    // Сначала ужимаем синхронизацию и подписи разделов, и только в icons даём сжиматься поиску.
+    const inner = topbar.clientWidth - 34;
+    const brand = topbar.querySelector<HTMLElement>(".brand")!;
+    const secs = topbar.querySelector<HTMLElement>(".sections")!;
+    const sync = topbar.querySelector<HTMLElement>(".sync")!;
+    const need = brand.offsetWidth + 15 + secs.offsetWidth + 15 + sync.offsetWidth;
+    if (need <= inner + 0.5) break;
   }
   movePill();
   revealLabels(left);

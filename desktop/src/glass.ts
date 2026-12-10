@@ -5,7 +5,7 @@ import { attachGlass, type GlassOptions } from "@edinstvo/glass";
 const selector = [
   ".topbar .group", ".crumb", ".search-panel", ".menu", ".cal-draft",
   ".unlock-sheet", ".pin-card", ".toast", ".board-card", ".hover-hint", ".tray",
-  ".cal-modes", ".cal-today", ".new-task", ".outline-pill", ".board-dock-group",
+  ".cal-modes", ".cal-today", ".new-task", ".outline-pill", ".board-dock-group", ".board-palette", ".board-comment-pop",
   ".board-zoom",
   ".side-quick-btn", ".tab.active", ".row.selected", ".icon-button:not(.board-zoom .icon-button)", ".slide-thumb.active", ".slide-thumb-add", ".slide-tpl-btn",
   ".pill:not(.primary-pill):not(.danger)",
@@ -13,7 +13,7 @@ const selector = [
 const controlSelector = [
   ".crumb", ".cal-modes", ".cal-today", ".new-task", ".pill", ".outline-pill", ".side-quick-btn",
   ".tab.active", ".row.selected", ".icon-button", ".slide-thumb.active", ".slide-thumb-add", ".slide-tpl-btn",
-  ".board-zoom", ".board-dock-group",
+  ".board-zoom", ".board-dock-group", ".board-palette", ".board-comment-pop",
 ].join(",");
 type Surface = ReturnType<typeof attachGlass>;
 const surfaces = new Map<HTMLElement, { surface: Surface; canvas: HTMLCanvasElement }>();
