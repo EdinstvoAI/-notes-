@@ -14,12 +14,14 @@ automatic version history, on-device dictation and tasks that live in your calen
 <p>
 <a href="https://github.com/EdinstvoAI/-notes-/releases/latest"><img src="https://img.shields.io/github/v/release/EdinstvoAI/-notes-?style=for-the-badge&labelColor=000000&color=1a1a1a&label=release" alt="Latest release"></a>
 <img src="https://img.shields.io/badge/macOS-27%2B-1a1a1a?style=for-the-badge&labelColor=000000&logo=apple&logoColor=white" alt="macOS 27+">
-<img src="https://img.shields.io/badge/Windows-in%20progress-1a1a1a?style=for-the-badge&labelColor=000000&logo=windows11&logoColor=white" alt="Windows in progress">
+<img src="https://img.shields.io/badge/Windows-10%2F11-1a1a1a?style=for-the-badge&labelColor=000000&logo=windows11&logoColor=white" alt="Windows 10/11">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a1a1a?style=for-the-badge&labelColor=000000" alt="MIT license"></a>
 </p>
 
 <p>
 <a href="https://github.com/EdinstvoAI/-notes-/releases/latest"><b>Download for macOS</b></a>
+&nbsp;·&nbsp;
+<a href="https://github.com/EdinstvoAI/-notes-/releases/latest"><b>Download for Windows</b></a>
 &nbsp;·&nbsp;
 <a href="#features">Features</a>
 &nbsp;·&nbsp;
@@ -83,7 +85,7 @@ PIN code and Touch ID. Tokens and the PIN live in the Keychain, never in files.
 | Platform | Status |
 |---|---|
 | macOS 27+ | ✅ Available, [download](https://github.com/EdinstvoAI/-notes-/releases/latest) |
-| Windows | 🚧 In progress. Same vault format: one folder works on both |
+| Windows 10/11 | ✅ Available, [download](https://github.com/EdinstvoAI/-notes-/releases/latest). Same vault format: one folder works on both |
 
 ## Install
 
