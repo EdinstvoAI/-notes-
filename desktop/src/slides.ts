@@ -20,25 +20,18 @@ const ROOT = "презентации";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const FOLDER_SHAPE = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="currentColor" d="M20 0h42c6 0 11 3 14 8l6 10c2 3 6 5 10 5h72c11 0 20 9 20 20v70c0 11-9 20-20 20H20c-11 0-20-9-20-20V20C0 9 9 0 20 0Z"/></svg>`;
 
-const DEMO_DECK = `# <notes>
+const DEMO_DECK = `<!-- layout: center -->
+# новая презентация
 
-локальные заметки, задачи, доски и презентации
-
----
-
-## почему markdown
-
-- файлы лежат в твоей папке
-- история в git без своего сервера
-- открывается в любом редакторе
+короткий подзаголовок
 
 ---
 
-## плавные переходы
+## главная мысль
 
-- переключение слайдов стрелками ← →
-- редактирование исходника рядом
-- всё в одном открытом формате`;
+- первый пункт
+- второй пункт
+- третий пункт`;
 
 export function splitSlides(md: string): string[] {
   const parts = md.replace(/\r\n/g, "\n").split(/\n\s*---\s*\n/).map((s) => s.trim()).filter(Boolean);
