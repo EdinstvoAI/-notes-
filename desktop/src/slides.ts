@@ -20,25 +20,18 @@ const ROOT = "презентации";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const FOLDER_SHAPE = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="currentColor" d="M20 0h42c6 0 11 3 14 8l6 10c2 3 6 5 10 5h72c11 0 20 9 20 20v70c0 11-9 20-20 20H20c-11 0-20-9-20-20V20C0 9 9 0 20 0Z"/></svg>`;
 
-const DEMO_DECK = `# <notes>
+const DEMO_DECK = `<!-- layout: center -->
+# новая презентация
 
-локальные заметки, задачи, доски и презентации
-
----
-
-## почему markdown
-
-- файлы лежат в твоей папке
-- история в git без своего сервера
-- открывается в любом редакторе
+короткий подзаголовок
 
 ---
 
-## плавные переходы
+## главная мысль
 
-- переключение слайдов стрелками ← →
-- редактирование исходника рядом
-- всё в одном открытом формате`;
+- первый пункт
+- второй пункт
+- третий пункт`;
 
 export function splitSlides(md: string): string[] {
   const parts = md.replace(/\r\n/g, "\n").split(/\n\s*---\s*\n/).map((s) => s.trim()).filter(Boolean);
@@ -51,9 +44,9 @@ function inlineMd(text: string): string {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
-export function slideLayout(slideMd: string): "default" | "center" | "columns" {
-  const m = /<!--\s*layout:\s*(center|columns)\s*-->/i.exec(slideMd);
-  return m ? (m[1].toLowerCase() as "center" | "columns") : "default";
+export function slideLayout(slideMd: string): "default" | "center" | "columns" | "stat" {
+  const m = /<!--\s*layout:\s*(center|columns|stat)\s*-->/i.exec(slideMd);
+  return m ? (m[1].toLowerCase() as "center" | "columns" | "stat") : "default";
 }
 
 export function renderSlideHTML(slideMd: string): string {
@@ -75,6 +68,7 @@ export function renderSlideHTML(slideMd: string): string {
     if (line.startsWith("# ")) { closeList(); out.push(`<h1>${inlineMd(line.slice(2))}</h1>`); }
     else if (line.startsWith("## ")) { closeList(); out.push(`<h2>${inlineMd(line.slice(3))}</h2>`); }
     else if (line.startsWith("### ")) { closeList(); out.push(`<h3>${inlineMd(line.slice(4))}</h3>`); }
+    else if (line.startsWith("> ")) { closeList(); out.push(`<blockquote>${inlineMd(line.slice(2))}</blockquote>`); }
     else if (/^[-*]\s+/.test(line)) {
       if (!inList) { out.push("<ul>"); inList = true; }
       out.push(`<li>${inlineMd(line.replace(/^[-*]\s+/, ""))}</li>`);
@@ -126,7 +120,47 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   let index = 0;
   let dir: "next" | "prev" | "none" = "none";
   let mode: "present" | "edit" = "present";
+  let pickerOpen = false;
   let saveTimer: number | null = null;
+
+  const SLIDE_TEMPLATES: { id: string; name: string; wire: string; md: string }[] = [
+    {
+      id: "title",
+      name: "титульный",
+      wire: `<div class="tpl-wire center"><i class="w-h1"></i><i class="w-sub"></i></div>`,
+      md: "<!-- layout: center -->\n# заголовок слайда\n\nкороткий подзаголовок",
+    },
+    {
+      id: "bullets",
+      name: "список",
+      wire: `<div class="tpl-wire"><i class="w-h2"></i><i class="w-li"></i><i class="w-li"></i><i class="w-li short"></i></div>`,
+      md: "## раздел\n\n- первый пункт\n- второй пункт\n- третий пункт",
+    },
+    {
+      id: "columns",
+      name: "две колонки",
+      wire: `<div class="tpl-wire"><i class="w-h2"></i><div class="w-cols"><div><i class="w-li"></i><i class="w-li short"></i></div><div><i class="w-li"></i><i class="w-li short"></i></div></div></div>`,
+      md: "<!-- layout: columns -->\n## сравнение\n\n- слева: идея 1\n- слева: идея 2\n\n- справа: итог 1\n- справа: итог 2",
+    },
+    {
+      id: "image",
+      name: "с картинкой",
+      wire: `<div class="tpl-wire"><i class="w-h2"></i><div class="w-img"></div></div>`,
+      md: "## экран\n\n![подпись](https://notes.makark.ru/preview.png)",
+    },
+    {
+      id: "stat",
+      name: "цифра",
+      wire: `<div class="tpl-wire center"><i class="w-stat"></i><i class="w-sub"></i></div>`,
+      md: "<!-- layout: stat -->\n# 98%\n\nглавный показатель квартала",
+    },
+    {
+      id: "quote",
+      name: "цитата",
+      wire: `<div class="tpl-wire center"><div class="w-quote"><i></i><i class="short"></i></div></div>`,
+      md: "> Простые файлы переживут любые приложения.\n\n### — <notes>",
+    },
+  ];
 
   const slides = () => splitSlides(raw);
 
@@ -175,7 +209,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     host.onCrumb(isRoot ? "все презентации" : folder.path.replace(/^презентации\//, "").replaceAll("/", " / "));
     paintSidebar();
     root.innerHTML = `<div class="overview">
-      <h1>${esc(heading)} <span class="beta-tag">beta</span></h1>
+      <h1>${esc(heading)}</h1>
       <p class="counts">${plural(folders.length, "папка", "папки", "папок")} | ${plural(total, "презентация", "презентации", "презентаций")}</p>
       <div class="cards">
         ${folders.map((c) => `<button class="card" data-open-sfolder="${esc(c.path)}">${FOLDER_SHAPE}<b>${esc(c.name)}</b><small>${plural(c.note_count, "презентация", "презентации", "презентаций")}</small></button>`).join("")}
@@ -218,22 +252,30 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
           </div>
         </div>
         <div class="slides-head">
-          <h1>${esc(title)} <span class="beta-tag">beta</span></h1>
+          <h1>${esc(title)}</h1>
         </div>
         ${mode === "present"
-          ? `<div class="slide-stage"><article class="slide-card layout-${slideLayout(list[index])}${dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : " blur-in"}">${renderSlideHTML(list[index])}</article></div>`
-          : `<div class="slide-templates">
-              <button class="slide-tpl-btn" data-tpl="title">+ титульный</button>
-              <button class="slide-tpl-btn" data-tpl="bullets">+ список</button>
-              <button class="slide-tpl-btn" data-tpl="columns">+ две колонки</button>
-              <button class="slide-tpl-btn" data-tpl="image">+ с картинкой</button>
+          ? `<div class="slide-stage"><article class="slide-card layout-${slideLayout(list[index])}${dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : ""}">${renderSlideHTML(list[index])}</article></div>`
+          : `<div class="slide-insert-bar">
+              <span class="slide-insert-lbl">вставить в слайд:</span>
+              <button class="slide-tpl-btn" data-ins="h2">заголовок</button>
+              <button class="slide-tpl-btn" data-ins="bullet">пункт</button>
+              <button class="slide-tpl-btn" data-ins="quote">цитата</button>
+              <button class="slide-tpl-btn" data-ins="img">картинка</button>
+              <button class="slide-tpl-btn" data-ins="sep">новый слайд ---</button>
             </div><textarea class="slide-editor" spellcheck="false">${esc(raw)}</textarea>`}
+        ${pickerOpen ? `<div class="slide-picker" role="dialog" aria-label="выбор макета слайда">
+          <div class="slide-picker-head"><span>выберите макет нового слайда</span><button class="quiet-pill" data-picker-close>закрыть</button></div>
+          <div class="slide-picker-grid">
+            ${SLIDE_TEMPLATES.map((t) => `<button class="slide-tpl-card" data-tpl="${t.id}">${t.wire}<span>${t.name}</span></button>`).join("")}
+          </div>
+        </div>` : ""}
         <div class="slide-strip" role="tablist" aria-label="слайды">
           ${list.map((s, i) => {
-            const label = s.split("\n")[0].replace(/^#+\s*/, "").trim() || `слайд ${i + 1}`;
+            const label = s.split("\n")[0].replace(/^#+\s*/, "").replace(/^>\s*/, "").trim() || `слайд ${i + 1}`;
             return `<button class="slide-thumb${i === index ? " active" : ""}" data-slide="${i}"><small>${i + 1}</small><span>${esc(label)}</span></button>`;
           }).join("")}
-          <button class="slide-thumb slide-thumb-add" data-add-slide title="добавить слайд">${icon("plus", 14)}<span>слайд</span></button>
+          <button class="slide-thumb slide-thumb-add${pickerOpen ? " active" : ""}" data-add-slide title="добавить слайд">${icon("plus", 14)}<span>слайд</span></button>
         </div>
       </div>`;
 
@@ -248,17 +290,34 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-open-tab]");
       if (tab) { if (tab.dataset.openTab !== rel) void openDeck(tab.dataset.openTab!); return; }
       const m = (e.target as HTMLElement).closest<HTMLElement>("[data-smode]");
-      if (m) { dir = "none"; mode = m.dataset.smode as "present" | "edit"; renderDeck(); return; }
+      if (m) { dir = "none"; pickerOpen = false; mode = m.dataset.smode as "present" | "edit"; renderDeck(); return; }
+      if ((e.target as HTMLElement).closest("[data-picker-close]")) { pickerOpen = false; renderDeck(); return; }
+      const ins = (e.target as HTMLElement).closest<HTMLElement>("[data-ins]");
+      if (ins && ed) {
+        const map: Record<string, string> = {
+          h2: "\n## заголовок\n",
+          bullet: "\n- новый пункт",
+          quote: "\n> цитата\n",
+          img: "\n![подпись](https://notes.makark.ru/preview.png)\n",
+          sep: "\n\n---\n\n## новый слайд\n\n",
+        };
+        const chunk = map[ins.dataset.ins!] ?? "";
+        const pos = ed.selectionStart ?? raw.length;
+        raw = raw.slice(0, pos) + chunk + raw.slice(ed.selectionEnd ?? pos);
+        ed.value = raw;
+        ed.focus();
+        ed.setSelectionRange(pos + chunk.length, pos + chunk.length);
+        scheduleSave();
+        return;
+      }
       const tpl = (e.target as HTMLElement).closest<HTMLElement>("[data-tpl]");
       if (tpl) {
-        const snippets: Record<string, string> = {
-          title: "<!-- layout: center -->\n# заголовок слайда\n\nкороткий подзаголовок",
-          bullets: "## раздел\n\n- первый пункт\n- второй пункт\n- третий пункт",
-          columns: "<!-- layout: columns -->\n## сравнение\n\n- слева: идея 1\n- слева: идея 2\n\n- справа: итог 1\n- справа: итог 2",
-          image: "## экран\n\n![подпись](https://notes.makark.ru/preview.png)",
-        };
-        raw = `${raw.trimEnd()}\n\n---\n\n${snippets[tpl.dataset.tpl!] ?? "## новый слайд"}\n`;
+        const found = SLIDE_TEMPLATES.find((t) => t.id === tpl.dataset.tpl);
+        raw = `${raw.trimEnd()}\n\n---\n\n${found?.md ?? "## новый слайд"}\n`;
         index = slides().length - 1;
+        dir = "next";
+        pickerOpen = false;
+        mode = "present";
         scheduleSave();
         renderDeck();
         return;
@@ -266,12 +325,18 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       const n = (e.target as HTMLElement).closest<HTMLElement>("[data-snav]");
       if (n) { go(n.dataset.snav === "next" ? 1 : -1); return; }
       const sl = (e.target as HTMLElement).closest<HTMLElement>("[data-slide]");
-      if (sl) { const target = Number(sl.dataset.slide); dir = target > index ? "next" : target < index ? "prev" : "none"; index = target; mode = "present"; renderDeck(); return; }
+      if (sl) {
+        const target = Number(sl.dataset.slide);
+        if (target === index && mode === "present" && !pickerOpen) return;
+        dir = target > index ? "next" : target < index ? "prev" : "none";
+        index = target;
+        if (pickerOpen) { pickerOpen = false; renderDeck(); return; }
+        if (mode === "present") patchSlide();
+        else { mode = "present"; renderDeck(); }
+        return;
+      }
       if ((e.target as HTMLElement).closest("[data-add-slide]")) {
-        raw = `${raw.trimEnd()}\n\n---\n\n## новый слайд\n\n- пункт 1\n`;
-        index = slides().length - 1;
-        mode = "edit";
-        scheduleSave();
+        pickerOpen = !pickerOpen;
         renderDeck();
       }
     };
@@ -282,13 +347,27 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     else renderDeck();
   }
 
+  /** Плавное перелистывание без пересоздания WebGL-кнопок вокруг слайда. */
+  function patchSlide() {
+    const list = slides();
+    const stage = root.querySelector<HTMLElement>(".slide-stage");
+    const counter = root.querySelector<HTMLElement>(".slides-counter");
+    if (!stage || mode !== "present") { renderDeck(); return; }
+    const cls = dir === "next" ? " slide-in-next" : dir === "prev" ? " slide-in-prev" : "";
+    stage.innerHTML = `<article class="slide-card layout-${slideLayout(list[index])}${cls}">${renderSlideHTML(list[index])}</article>`;
+    if (counter) counter.textContent = `${index + 1} / ${list.length}`;
+    root.querySelectorAll<HTMLElement>(".slide-thumb[data-slide]").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.slide) === index);
+    });
+  }
+
   const go = (delta: number) => {
     const list = slides();
     const next = Math.max(0, Math.min(list.length - 1, index + delta));
     if (next === index) return;
     dir = delta > 0 ? "next" : "prev";
     index = next;
-    renderDeck();
+    patchSlide();
   };
 
   const onKey = (e: KeyboardEvent) => {

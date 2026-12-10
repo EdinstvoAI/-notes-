@@ -110,10 +110,8 @@ export function openSearch() {
   overlay.className = "search-overlay";
   overlay.innerHTML = `
     <div class="search-panel" role="dialog" aria-label="поиск">
-      <label class="search-field">${icon("search", 20)}<input placeholder="найти" spellcheck="false"><span class="search-count"></span></label>
+      <label class="search-field">${icon("search", 18)}<input placeholder="найти" spellcheck="false"><span class="search-count"></span></label>
       <div class="search-results"></div>
-      <footer><span><kbd class="keycap">↑↓</kbd> выбрать</span><span><kbd class="keycap">enter</kbd> открыть</span>
-        <span><kbd class="keycap">esc</kbd> закрыть</span><em>заметки, задачи, видео, по смыслу</em></footer>
     </div>`;
   document.body.append(overlay);
   const input = overlay.querySelector("input")!;

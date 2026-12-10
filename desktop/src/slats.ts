@@ -4,13 +4,13 @@
 
 const CELLS_ACROSS = 16;
 const MAGNIFICATION = 1.8;
-const FROST = 3;
+const FROST = 4.5;
 const SLAT = 20;
 
 function palette(dark: boolean) {
   return dark
     ? { dark: "rgb(3,3,3)", light: "rgb(13,13,13)", glint: "rgba(255,255,255,0.12)" }
-    : { dark: "rgb(230,230,230)", light: "rgb(246,246,246)", glint: "rgba(255,255,255,0.7)" };
+    : { dark: "rgb(238,238,240)", light: "rgb(249,249,250)", glint: "rgba(255,255,255,0.85)" };
 }
 
 export function drawSlats(canvas: HTMLCanvasElement, width: number, height: number, dark: boolean, slat = SLAT) {
