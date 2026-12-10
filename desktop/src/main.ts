@@ -549,11 +549,12 @@ function renderContent() {
   old.after(next);
   page = next;
   bindEditor();
-  // Сначала полностью монтируем раздел (DOM готов), затем одним кадром меняем страницу без рывка.
+  // Сначала полностью монтируем раздел (DOM готов), затем плавный GPU-кроссфейд без рывка и резкости.
   void mountSection(next).then(() => {
     if (seq !== renderSeq || !next.isConnected) { next.remove(); return; }
-    old.remove();
-    next.classList.remove("entering");
+    old.classList.add("leaving");
+    requestAnimationFrame(() => next.classList.remove("entering"));
+    setTimeout(() => old.remove(), 180);
   });
 }
 
@@ -1217,16 +1218,30 @@ export const shell = { get backend() { return backend; }, get state() { return s
   }
 })();
 
-/** Значок трея — «<n>» шрифтом логотипа (на маке — в строке меню), под тему панели задач. */
+/** Значок трея — «<n>» шрифтом логотипа (на маке — в строке меню, Retina @2x без сжатия пропорций). */
 async function trayIcon() {
-  await document.fonts.load('26px "Martian Logo"').catch(() => {});
+  await document.fonts.load('22px "Martian Logo"').catch(() => {});
+  const isMac = document.body.classList.contains("tauri-macos");
   const c = document.createElement("canvas");
-  c.width = c.height = 32;
   const g = c.getContext("2d")!;
-  g.fillStyle = isDark() ? "#fff" : "#000";
-  g.font = '26px "Martian Logo"';
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("<n>", 16, 17, 32);
+  if (isMac) {
+    // На macOS строка меню 22 pt = 44 px @2x; ширину берём по реальному шрифту, чтобы <n> не сжимало.
+    const font = '22px "Martian Logo"';
+    g.font = font;
+    const textW = Math.ceil(g.measureText("<n>").width);
+    c.width = Math.max(44, textW + 10);
+    c.height = 44;
+    g.font = font;
+    g.fillStyle = "#000";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("<n>", c.width / 2, c.height / 2 + 1);
+  } else {
+    c.width = c.height = 32;
+    g.fillStyle = isDark() ? "#fff" : "#000";
+    g.font = '15px "Martian Logo"';
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("<n>", 16, 17);
+  }
   const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
   if (!blob) return;
   const { invoke } = await import("@tauri-apps/api/core");
