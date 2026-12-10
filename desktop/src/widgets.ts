@@ -123,6 +123,9 @@ export function buildWidgetIframeDoc(def: WidgetDef, state: Record<string, unkno
     ? `:root { color-scheme: dark; --ink: #f5f5f7; --muted: rgba(255,255,255,.52); --bg: #0b0b0c; --surface: rgba(255,255,255,.06); --surface-2: rgba(255,255,255,.11); --line: rgba(255,255,255,.12); --edge: rgba(255,255,255,.16); --accent: #e54d33; --accent-soft: rgba(229,77,51,.16); }`
     : `:root { color-scheme: light; --ink: #1d1d1f; --muted: rgba(0,0,0,.48); --bg: #ffffff; --surface: rgba(0,0,0,.04); --surface-2: rgba(0,0,0,.075); --line: rgba(0,0,0,.1); --edge: rgba(255,255,255,.85); --accent: #e54d33; --accent-soft: rgba(229,77,51,.12); }`;
   const uiCss = `*{box-sizing:border-box}html,body{margin:0;padding:12px;width:100%;min-height:100%;background:transparent;color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;letter-spacing:-0.015em;-webkit-font-smoothing:antialiased}.n-card{padding:14px 16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:inset 0 1px 0 var(--edge)}.n-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.n-title{font-size:16px;font-weight:600;letter-spacing:-0.03em;margin:0}.n-sub,.n-muted{font-size:12px;color:var(--muted)}.n-stat{font-size:22px;font-weight:600;letter-spacing:-0.03em;color:var(--accent)}.n-input{height:34px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;outline:none;transition:border-color .18s}.n-input:focus{border-color:var(--accent)}.n-pill{height:34px;padding:0 15px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;box-shadow:inset 0 1px 0 var(--edge);transition:transform .16s,background-color .16s}.n-pill:hover{background:var(--surface-2);transform:scale(1.02)}.n-pill.primary{background:var(--accent);border-color:transparent;color:#fff;box-shadow:none}.n-pill.primary:hover{filter:brightness(1.06)}.n-badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11px;background:var(--accent-soft);color:var(--accent)}`;
+  const adaptedCode = dark
+    ? def.code.replace(/color\s*:\s*#(?:1d1d1f|000000|000|111111|111|222222|222|333333|333)\b/gi, "color: var(--ink)")
+    : def.code;
   return `<!doctype html><html data-theme="${dark ? "dark" : "light"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${themeCss}${uiCss}</style>
 <script>
 window.notesWidget = {
@@ -134,7 +137,7 @@ window.notesWidget = {
     parent.postMessage({ type: "notes-widget-state", id: this.id, state: this.state }, "*");
   }
 };
-</script></head><body>${def.code}</body></html>`;
+</script></head><body>${adaptedCode}</body></html>`;
 }
 
 function findWidgetsDir(root: Folder | null): Folder | null {

@@ -153,8 +153,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
           mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%); }
-.page { position: absolute; inset: 0; overflow-y: auto; padding: 51px 0 60px; scrollbar-width: none;
-  transition: opacity .15s ease-out; }
+.page { position: absolute; inset: 0; overflow-y: auto; padding: 51px 0 60px; scrollbar-width: none; }
 .page.entering { opacity: 0; pointer-events: none; }
 
 .actions { position: absolute; right: 15px; top: 15px; display: flex; gap: 10px; z-index: 3; }
@@ -244,7 +243,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .note-text .md-block:hover { border-color: rgba(var(--fg), 0.16); }
 .note-text .md-table-block { padding: 0; overflow-x: auto; }
 .note-text .md-table-block table { width: 100%; border-collapse: collapse; font-size: 0.94em; }
-.note-text .md-table-block th, .note-text .md-table-block td { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.note-text .md-table-block th, .note-text .md-table-block td { padding: 8px 12px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); outline: 0; cursor: text; min-width: 72px; }
+.note-text .md-table-block th:last-child, .note-text .md-table-block td:last-child { border-right: 0; }
+.note-text .md-table-block th:focus, .note-text .md-table-block td:focus { background: rgba(229, 77, 51, 0.08); box-shadow: inset 0 0 0 1.5px var(--coral); }
 .note-text .md-table-block th { font-weight: 600; background: rgba(var(--fg), 0.035); }
 .note-text .md-table-block tr:last-child td { border-bottom: 0; }
 .note-text .md-html-sandbox { overflow-x: auto; }
@@ -331,7 +332,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— календарь (CalendarScreen на маке) ——— */
 .cal-root { height: 100%; outline: 0; position: relative; }
-.page:has(.cal-root) { overflow: hidden; padding: 0; }
+.page:has(.cal-root) { overflow: hidden; padding: 52px 0 0; }
 /* Шапка календаря стоит в верхней строке листа (top 15, высота 36) — на месте капсулы пути, «+» в правом углу. */
 .cal { position: relative; height: 100%; display: flex; flex-direction: column; padding: 15px 15px 0 18px; }
 .cal-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
@@ -729,7 +730,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   box-shadow: inset 0 0 0 1px var(--edge), 0 10px 40px rgba(0, 0, 0, 0.16); display: flex; flex-direction: column; gap: 6px; }
 .board-card h3 { font: 17px "Martian Heading"; font-weight: normal; }
 .board-card > small { font-size: 12px; color: var(--gray); margin-bottom: 10px; }
-@keyframes blur-in { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
+@keyframes blur-in { from { opacity: 0; } to { opacity: 1; } }
 .tabs[hidden] { display: none; }
 
 /* ——— mcp: журнал обращений ——— */
@@ -781,8 +782,8 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .nav-pill, .group.liquid > .nav-pill { position: absolute; left: 0; top: 11px; height: 26px; border-radius: 8px; background: rgba(var(--bg), 0.1);
   pointer-events: none; z-index: 1; transition: transform .45s var(--smooth), width .45s var(--smooth); }
 .section.active { background: none; }
-@keyframes blur-in { from { opacity: 0; filter: blur(12px); } to { opacity: 1; filter: none; } }
-.blur-in { animation: blur-in .45s var(--smooth); }
+@keyframes blur-in { from { opacity: 0; } to { opacity: 1; } }
+.blur-in { animation: blur-in .18s ease-out; }
 /* Папка: строки проявляются, а высота тянет за собой всё, что ниже, — как перестановка списка на маке. */
 @keyframes unfold { from { opacity: 0; height: 0; } to { opacity: 1; height: var(--h); } }
 .unfold { overflow: hidden; animation: unfold .3s var(--smooth); }

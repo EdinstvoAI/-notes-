@@ -68,11 +68,17 @@ function tableBlockHTML(lines: string[], params?: ParamContext): string {
     return l && r ? "center" : r ? "right" : "left";
   });
   const rows = lines.slice(2).map(splitCells);
-  const th = headers.map((h, i) => `<th style="text-align:${aligns[i] ?? "left"}">${inlineHTML(h, params)}</th>`).join("");
-  const trs = rows.map((r) => `<tr>${headers.map((_, i) => `<td style="text-align:${aligns[i] ?? "left"}">${inlineHTML(r[i] ?? "", params)}</td>`).join("")}</tr>`).join("");
+  const th = headers.map((h, i) => `<th class="tbl-cell" contenteditable="true" data-tbl-r="-1" data-tbl-c="${i}" style="text-align:${aligns[i] ?? "left"}">${inlineHTML(h, params)}</th>`).join("");
+  const trs = rows.map((r, ri) => `<tr>${headers.map((_, i) => `<td class="tbl-cell" contenteditable="true" data-tbl-r="${ri}" data-tbl-c="${i}" style="text-align:${aligns[i] ?? "left"}">${inlineHTML(r[i] ?? "", params)}</td>`).join("")}</tr>`).join("");
   const source = lines.join("\n");
-  return `<div class="md-block md-table-block" contenteditable="false" data-source="${escape(source)}" title="Нажми, чтобы редактировать таблицу">
-    <div class="md-table-tools"><button class="md-mini-btn" data-tbl-act="add-row">+ строка</button><button class="md-mini-btn" data-tbl-act="add-col">+ колонка</button><button class="md-mini-btn" data-tbl-act="edit">код</button></div>
+  return `<div class="md-block md-table-block" contenteditable="false" data-source="${escape(source)}">
+    <div class="md-table-tools">
+      <button class="md-mini-btn" data-tbl-act="add-row">+ строка</button>
+      <button class="md-mini-btn" data-tbl-act="del-row">− строка</button>
+      <button class="md-mini-btn" data-tbl-act="add-col">+ колонка</button>
+      <button class="md-mini-btn" data-tbl-act="del-col">− колонка</button>
+      <button class="md-mini-btn" data-tbl-act="edit">код</button>
+    </div>
     <table><thead><tr>${th}</tr></thead><tbody>${trs}</tbody></table></div>`;
 }
 
@@ -582,9 +588,46 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
   };
   addEventListener("message", onWidgetMsg);
 
-  // Живой ползунок сравнения изображений (#53) и интерактивные параметры (#51).
+  // Живой ползунок сравнения изображений (#53), интерактивные параметры (#51) и графическое редактирование ячеек таблиц.
+  const syncTableSource = (block: HTMLElement) => {
+    const oldLines = (block.dataset.source ?? "").split("\n");
+    const sep = oldLines[1] && isTableSep(oldLines[1]) ? oldLines[1] : null;
+    const ths = [...block.querySelectorAll<HTMLElement>("thead th")].map((c) => (c.textContent ?? "").replace(/\|/g, "\\|").replace(/\n+/g, " ").trim());
+    const colCount = Math.max(1, ths.length);
+    const sepLine = sep && splitCells(sep).length === colCount ? sep : `| ${Array.from({ length: colCount }, () => "---").join(" | ")} |`;
+    const bodyRows = [...block.querySelectorAll<HTMLTableRowElement>("tbody tr")].map((tr) => {
+      const cells = [...tr.querySelectorAll<HTMLElement>("td")].map((c) => (c.textContent ?? "").replace(/\|/g, "\\|").replace(/\n+/g, " ").trim());
+      while (cells.length < colCount) cells.push("");
+      return `| ${cells.slice(0, colCount).join(" | ")} |`;
+    });
+    block.dataset.source = [`| ${ths.join(" | ")} |`, sepLine, ...bodyRows].join("\n");
+    onText(textOf(root));
+  };
+
+  root.addEventListener("keydown", (e) => {
+    const cell = (e.target as HTMLElement)?.closest?.<HTMLElement>(".tbl-cell");
+    if (!cell) return;
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const block = cell.closest<HTMLElement>(".md-table-block");
+      if (!block) return;
+      const r = Number(cell.dataset.tblR);
+      const c = Number(cell.dataset.tblC);
+      const next = block.querySelector<HTMLElement>(`.tbl-cell[data-tbl-r="${r + 1}"][data-tbl-c="${c}"]`);
+      next?.focus();
+    }
+  }, true);
+
   root.addEventListener("input", (e) => {
     const target = e.target as HTMLElement;
+    const tblCell = target.closest?.<HTMLElement>(".tbl-cell");
+    if (tblCell) {
+      e.stopPropagation();
+      const block = tblCell.closest<HTMLElement>(".md-table-block");
+      if (block) syncTableSource(block);
+      return;
+    }
     if (target.classList.contains("cmp-range")) {
       e.stopPropagation();
       const val = (target as HTMLInputElement).value;
@@ -652,10 +695,20 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
         const cols = splitCells(lines[0]).length;
         if (act === "add-row") {
           lines.push(`| ${Array.from({ length: cols }, () => "значение").join(" | ")} |`);
+        } else if (act === "del-row") {
+          if (lines.length > 3) lines.pop();
         } else if (act === "add-col") {
           lines[0] = `${lines[0].replace(/\|\s*$/, "")} | колонка ${cols + 1} |`;
           lines[1] = `${lines[1].replace(/\|\s*$/, "")} | --- |`;
           for (let r = 2; r < lines.length; r++) lines[r] = `${lines[r].replace(/\|\s*$/, "")} | — |`;
+        } else if (act === "del-col") {
+          if (cols > 1) {
+            for (let r = 0; r < lines.length; r++) {
+              const cells = splitCells(lines[r]);
+              cells.pop();
+              lines[r] = `| ${cells.join(" | ")} |`;
+            }
+          }
         }
         block.dataset.source = lines.join("\n");
         const full = textOf(root);
@@ -663,8 +716,8 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
         onText(full);
         return;
       }
-      // В интерактивных блоках не раскрываем исходник на каждый клик по контролам.
-      if (block.matches(".md-params-block, .md-compare-block, .md-widget-block, .md-img-block")) return;
+      // В интерактивных блоках и графических таблицах не раскрываем исходник на клик по ячейкам/контролам.
+      if (block.matches(".md-table-block, .md-params-block, .md-compare-block, .md-widget-block, .md-img-block")) return;
       revealSource(block);
       return;
     }

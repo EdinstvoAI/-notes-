@@ -549,18 +549,18 @@ function renderContent() {
   old.after(next);
   page = next;
   bindEditor();
-  // Сначала полностью монтируем раздел (DOM готов), затем одним кадром убираем старую страницу и плавно проявляем новую.
+  // Сначала полностью монтируем раздел (DOM готов), затем одним кадром меняем страницу без рывка.
   void mountSection(next).then(() => {
     if (seq !== renderSeq || !next.isConnected) { next.remove(); return; }
     old.remove();
-    requestAnimationFrame(() => next.classList.remove("entering"));
+    next.classList.remove("entering");
   });
 }
 
 /** Капсула пути прячется, когда её место занимают вкладки открытого или шапка календаря: одна верхняя строка во всех разделах. */
 function syncCrumbVisibility() {
   const tabsShown = state.section === "notes" && state.tabs.length > 0;
-  crumb.hidden = tabsShown || state.section === "calendar" || !crumb.textContent;
+  crumb.hidden = tabsShown || !crumb.textContent;
 }
 function setSectionCrumb(text: string) {
   crumb.textContent = text;
