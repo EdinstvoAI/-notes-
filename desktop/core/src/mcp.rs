@@ -11,7 +11,7 @@ use std::path::Path;
 
 pub const MAX_READ: usize = 200_000;
 const VERSION: &str = "2025-06-18";
-const WRITE_TOOLS: [&str; 2] = ["create_note", "add_task"];
+const WRITE_TOOLS: [&str; 4] = ["create_note", "add_task", "create_widget", "insert_widget"];
 
 pub struct Server<'a> {
     pub vault: &'a Vault,
@@ -145,6 +145,48 @@ impl Server<'_> {
                 self.vault.append_task(&note, &title, date.as_deref(), time.as_deref(), None).map_err(|e| e.to_string())?;
                 Ok(format!("задача добавлена в {note}"))
             }
+            "list_widgets" => {
+                let dir = self.check("виджеты", true)?;
+                let mut notes = vec![];
+                collect(&self.vault.tree(), &mut notes);
+                let prefix = format!("{dir}/");
+                let list: Vec<_> = notes.into_iter().filter(|n| n.path.starts_with(&prefix) && self.inside(&n.path)).collect();
+                Ok(if list.is_empty() { "виджетов нет".into() }
+                   else { list.iter().map(|n| n.title.clone()).collect::<Vec<_>>().join("\n") })
+            }
+            "read_widget" => {
+                let raw_name = need("name")?.replace(['/', '\\'], "-");
+                let path = self.check(&format!("виджеты/{raw_name}.md"), false)?;
+                self.vault.read(&path).map_err(|e| e.to_string())
+            }
+            "create_widget" => {
+                let raw_name = need("name")?.replace(['/', '\\'], "-");
+                let code = need("html")?;
+                let desc = s("description");
+                let net = args["network"].as_bool() == Some(true);
+                let dir = self.check("виджеты", true)?;
+                std::fs::create_dir_all(self.vault.resolve(&dir).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                let path = self.check(&format!("{dir}/{raw_name}.md"), false)?;
+                let content = format!(
+                    "# {raw_name}\n\nversion: 1.0\nnetwork: {}\n{}\n```html\n{}\n```\n",
+                    if net { "true" } else { "false" },
+                    if desc.trim().is_empty() { String::new() } else { format!("description: {}\n", desc.trim()) },
+                    code.trim()
+                );
+                self.vault.write(&path, &content).map_err(|e| e.to_string())?;
+                Ok(format!("виджет сохранён: {path}"))
+            }
+            "insert_widget" => {
+                let raw_name = need("name")?.replace(['/', '\\'], "-");
+                let note = self.check(&need("note")?, false)?;
+                let state = s("state");
+                let state_json = if state.trim().is_empty() { "{}".to_string() } else { state.trim().to_string() };
+                let existing = self.vault.read(&note).unwrap_or_default();
+                let block = format!("\n\n```widget\nid: {raw_name}\nstate: {state_json}\n```\n");
+                let updated = format!("{}{block}", existing.trim_end());
+                self.vault.write(&note, &updated).map_err(|e| e.to_string())?;
+                Ok(format!("виджет «{raw_name}» вставлен в {note}"))
+            }
             _ => Err(format!("нет инструмента {name}")),
         }
     }
@@ -213,5 +255,11 @@ pub fn tools() -> Vec<Value> {
         tool("list_tasks", "Задачи из всех заметок (строки «- [ ]»).", &[], &[], &[("include_done", "показать и выполненные")]),
         tool("add_task", "Дописать задачу в конец заметки; заметки нет — создаст.",
              &[("title", "текст задачи"), ("note", "путь к .md от корня"), ("due", "ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ")], &["title", "note"], &[]),
+        tool("list_widgets", "Список сохранённых HTML-виджетов в библиотеке «виджеты/».", &[], &[], &[]),
+        tool("read_widget", "Прочитать код и метаданные HTML-виджета из «виджеты/».", &[("name", "имя виджета без .md")], &["name"], &[]),
+        tool("create_widget", "Создать или обновить локальный HTML-виджет в «виджеты/<name>.md». Сеть по умолчанию выключена.",
+             &[("name", "имя виджета"), ("html", "HTML/CSS/JS код виджета"), ("description", "краткое описание")], &["name", "html"], &[("network", "разрешить сеть в CSP")]),
+        tool("insert_widget", "Вставить экземпляр виджета блоком ```widget в конец заметки.",
+             &[("name", "имя виджета"), ("note", "путь к .md от корня"), ("state", "начальный JSON состояния экземпляра")], &["name", "note"], &[]),
     ]
 }

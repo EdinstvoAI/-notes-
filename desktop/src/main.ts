@@ -10,7 +10,7 @@ export type { Note };
 import { icon, type Glyph } from "./icons";
 import { drawSlats } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
-import { bindMarkdown, editorHTML } from "./editor";
+import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
 import { closeSearch, openSearch, searchShown } from "./search";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
@@ -21,12 +21,14 @@ import { addFiles, mountVideo, selectVideo } from "./video";
 import { mountSync } from "./sync";
 import { mountMcp } from "./mcp";
 import { mountSafe } from "./safe";
-import { mountBoards } from "./boards";
+import { mountBoards, parseBoardMarkdown, serializeBoardMarkdown } from "./boards";
 import { mountSlides } from "./slides";
+import { mountWidgets, parseWidgetFile, WIDGETS_ROOT, type WidgetDef } from "./widgets";
+import { openPdfExport } from "./pdf";
 import { languageFor, setLanguage } from "./i18n";
 import type { Prefs } from "./api";
 
-type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "safe" | "sync" | "mcp" | "settings";
+type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "widgets" | "safe" | "sync" | "mcp" | "settings";
 type Selection = { kind: "folder"; path: string } | { kind: "note"; path: string } | { kind: "file"; path: string };
 
 const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
@@ -36,6 +38,7 @@ const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
   { id: "video", title: "видео", glyph: "video" },
   { id: "boards", title: "доски", glyph: "board" },
   { id: "slides", title: "презентации", glyph: "slides" },
+  { id: "widgets", title: "виджеты", glyph: "widgets" },
   { id: "safe", title: "пароли", glyph: "key" },
   // Синхронизация — своим разделом, статус в шапке не кликается (мак, 03.11.2026).
   { id: "sync", title: "синхронизация", glyph: "git" },
@@ -367,6 +370,12 @@ function noteHTML(path: string): string {
   return `<article class="note">
     <input class="note-title" value="${esc(title)}" placeholder="без названия" spellcheck="false">
     <div class="note-meta">изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}</div>
+    <div class="note-quick-bar">
+      <button class="note-qbtn" data-note-ins="table">+ таблица</button>
+      <button class="note-qbtn" data-note-ins="params">+ параметры</button>
+      <button class="note-qbtn" data-note-ins="math">+ формула</button>
+      <button class="note-qbtn" data-note-ins="compare">+ сравнение фото</button>
+    </div>
     ${editorHTML(state.text)}
   </article>`;
 }
@@ -379,6 +388,7 @@ function renderActions() {
     : state.section === "tasks" ? [["microphone", "надиктовать", "dictate"], ["plus", "новая задача", "new-task"]]
     : state.section === "video" && backend.inTauri ? [["plus", "добавить видео или аудио", "add-video"]]
     : [];
+  if (state.section === "notes" && state.selection.kind === "note") buttons.unshift(["pdf", "экспорт в PDF", "export-pdf"]);
   if (state.section === "notes" && state.selection.kind === "note" && prefs.intelligence && intelligenceReady) buttons.unshift(["spark", "кратко", "summary"]);
   actions.innerHTML = buttons.map(([g, help, act]) =>
     `<button class="icon-button" title="${help}" data-act="${act}">${icon(g)}</button>`).join("");
@@ -400,6 +410,7 @@ function contentHTML(): string {
     case "video": return `<div class="video-root"></div>`;
     case "boards": return `<div class="boards-root"></div>`;
     case "slides": return `<div class="slides-root"></div>`;
+    case "widgets": return `<div class="widgets-root"></div>`;
     case "safe": return `<div class="safe-root"></div>`;
     case "sync": return `<div class="sync-root"></div>`;
     case "mcp": return `<div class="mcp-root"></div>`;
@@ -456,6 +467,48 @@ function mountSection() {
   if (slides) mountSlides(slides, sidebar, {
     backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
     onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
+    onExportPdf: (title, list) => openPdfExport({ title, kind: "slides", slides: list }),
+  });
+  const widgets = page.querySelector<HTMLElement>(".widgets-root");
+  if (widgets) mountWidgets(widgets, sidebar, {
+    backend, tree: () => state.tree, reload: async () => { await reload(); await syncWidgetCache(); }, onCrumb: setSectionCrumb,
+    insertIntoNote: async (widgetId) => {
+      const target = state.selection.kind === "note" ? state.selection.path : (state.tree?.notes[0]?.path ?? await backend.create("", "новая заметка"));
+      const cur = await backend.read(target).catch(() => "");
+      const block = `\n\n\`\`\`widget\nid: ${widgetId}\nstate: {}\n\`\`\`\n`;
+      await backend.write(target, `${cur.trimEnd()}${block}`);
+      await syncWidgetCache();
+      await openNote(target);
+    },
+    insertIntoBoard: async (widgetId) => {
+      const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === "доски");
+      let target = dir?.notes[0]?.path;
+      if (!target) {
+        try { await backend.createFolder("", "доски"); } catch { /* ok */ }
+        target = await backend.create("доски", "доска");
+      }
+      const cur = await backend.read(target).catch(() => "");
+      const doc = parseBoardMarkdown(cur, target.split("/").pop()?.replace(/\.md$/, "") ?? "доска");
+      doc.pages[0].items.push({ id: Math.random().toString(36).slice(2, 9), kind: "widget", x: 160, y: 140, w: 300, h: 170, text: widgetId });
+      await backend.write(target, serializeBoardMarkdown(doc));
+      await reload();
+      state.section = "boards";
+      render();
+    },
+    insertIntoSlide: async (widgetId) => {
+      const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === "презентации");
+      let target = dir?.notes[0]?.path;
+      if (!target) {
+        try { await backend.createFolder("", "презентации"); } catch { /* ok */ }
+        target = await backend.create("презентации", "презентация");
+      }
+      const cur = await backend.read(target).catch(() => "");
+      const block = `\n\n---\n\n## ${widgetId}\n\n\`\`\`widget\nid: ${widgetId}\n\`\`\`\n`;
+      await backend.write(target, `${cur.trimEnd()}${block}`);
+      await reload();
+      state.section = "slides";
+      render();
+    },
   });
   const sync = page.querySelector<HTMLElement>(".sync-root");
   if (sync) void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
@@ -660,6 +713,21 @@ app.addEventListener("click", async (e) => {
     page.querySelector<HTMLElement>("[data-pick]")?.click();
   } else if (el.dataset.act === "new-board" || el.dataset.act === "new-slide") {
     sectionAction?.();
+  } else if (el.dataset.act === "export-pdf" && state.selection.kind === "note") {
+    const title = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
+    openPdfExport({ title, kind: "note", markdown: state.text });
+  } else if (el.dataset.noteIns && state.selection.kind === "note") {
+    const snippets: Record<string, string> = {
+      table: "\n\n| колонка 1 | колонка 2 |\n| --- | --- |\n| значение | значение |\n",
+      params: "\n\n```params\nцена = 1500\nколичество = 12\nитого = цена * количество\n```\n\nИтого: {{итого}} ₽\n",
+      math: "\n\n$$\nE = mc^2\n$$\n",
+      compare: "\n\n```compare\nbefore: ![до](https://notes.makark.ru/before.png)\nafter: ![после](https://notes.makark.ru/after.png)\nmode: slider\n```\n",
+    };
+    const chunk = snippets[el.dataset.noteIns] ?? "";
+    state.text = `${state.text.trimEnd()}${chunk}`;
+    await backend.write(state.selection.path, state.text);
+    lastKey = "";
+    render();
   } else if (el.dataset.act === "summary" && state.selection.kind === "note") {
     el.setAttribute("disabled", "");
     const path = state.selection.path;
@@ -853,9 +921,22 @@ async function undo() {
 const revealLabel = () => os("Показать в Проводнике", "Показать в Finder");
 const under = (path: string, root: string) => path === root || path.startsWith(root + "/");
 
+const widgetCache = new Map<string, WidgetDef>();
+setWidgetResolver((name) => widgetCache.get(name.toLowerCase()));
+async function syncWidgetCache() {
+  widgetCache.clear();
+  const dir = state.tree?.folders.find((f) => f.name.toLowerCase() === WIDGETS_ROOT);
+  if (!dir) return;
+  for (const n of dir.notes) {
+    const md = await backend.read(n.path).catch(() => "");
+    widgetCache.set(n.title.toLowerCase(), parseWidgetFile(md, n.title));
+  }
+}
+
 async function reload() {
   state.tree = await backend.tree();
   state.pins = await backend.pins();
+  await syncWidgetCache();
 }
 
 function itemsFor(path: string, folder: boolean): MenuItem[] {

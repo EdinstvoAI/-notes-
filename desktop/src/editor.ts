@@ -3,6 +3,10 @@
 // Mermaid (#32). Файл остаётся чистым Markdown: стиль и виджеты — только на экране, клик по
 // таблице или виджету открывает исходник для правки.
 
+import { renderLatexMath } from "./math.ts";
+import { evaluateDocumentParams, evaluateFormula, formatValue, type ParamContext } from "./params.ts";
+import { buildWidgetIframeDoc, type WidgetDef } from "./widgets.ts";
+
 const lineClass = (line: string) => {
   const h = /^(#{1,3}) /.exec(line);
   if (h) return `l h${h[1].length}`;
@@ -14,16 +18,30 @@ const lineClass = (line: string) => {
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** Inline Markdown в строке с сохранением исходных символов разметки в `.md-delim`,
- * чтобы `textOf()` всегда возвращал точный исходный Markdown без потерь (#34). */
-function inlineHTML(raw: string): string {
-  // Разбиваем по инлайн-коду, чтобы внутри `...` не срабатывали ** и *.
-  const parts = raw.split(/(`[^`\n]+`)/g);
+ * чтобы `textOf()` всегда возвращал точный исходный Markdown без потерь (#34, #51, #56). */
+function inlineHTML(raw: string, params?: ParamContext): string {
+  // Разбиваем по инлайн-коду и inline-LaTeX, чтобы внутри них не срабатывали ** и *.
+  const parts = raw.split(/(`[^`\n]+`|\$(?!\s)[^$\n]+?(?<!\s)\$)/g);
   return parts.map((part, idx) => {
     if (idx % 2 === 1) {
-      const inner = part.slice(1, -1);
-      return `<span class="md-delim">\`</span><code class="md-code">${escape(inner)}</code><span class="md-delim">\`</span>`;
+      if (part.startsWith("`")) {
+        const inner = part.slice(1, -1);
+        return `<span class="md-delim">\`</span><code class="md-code">${escape(inner)}</code><span class="md-delim">\`</span>`;
+      }
+      const tex = part.slice(1, -1);
+      const res = renderLatexMath(tex, false);
+      if (!res.ok) return `<span class="math-err" title="${escape(res.error)}">${escape(part)}</span>`;
+      return `<span class="md-delim">${escape(part)}</span><span class="math-inline" contenteditable="false">${res.html}</span>`;
     }
     let s = escape(part);
+    if (params && params.entries.length) {
+      s = s.replace(/\{\{([^}\n]+?)\}\}/g, (full, expr) => {
+        const ev = evaluateFormula(expr, params);
+        return ev.ok
+          ? `<span class="md-delim">${full}</span><span class="param-val" contenteditable="false" title="${expr}">${escape(ev.text)}</span>`
+          : `<span class="md-delim">${full}</span><span class="param-err" contenteditable="false" title="${escape(ev.error)}">!</span>`;
+      });
+    }
     s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<span class="md-delim">**</span><strong>$1</strong><span class="md-delim">**</span>');
     s = s.replace(/~~([^~\n]+?)~~/g, '<span class="md-delim">~~</span><del>$1</del><span class="md-delim">~~</span>');
     s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<span class="md-delim">*</span><em>$2</em><span class="md-delim">*</span>');
@@ -31,9 +49,9 @@ function inlineHTML(raw: string): string {
   }).join("");
 }
 
-function lineHTML(line: string): string {
+function lineHTML(line: string, params?: ParamContext): string {
   const h = /^(#{1,3} )(.*)$/.exec(line);
-  const body = h ? `<span class="mark">${h[1]}</span>${inlineHTML(h[2])}` : inlineHTML(line);
+  const body = h ? `<span class="mark">${h[1]}</span>${inlineHTML(h[2], params)}` : inlineHTML(line, params);
   return `<div class="${lineClass(line)}">${body || "<br>"}</div>`;
 }
 
@@ -43,17 +61,100 @@ const isTableSep = (line: string) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+
 const splitCells = (line: string) =>
   line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 
-function tableBlockHTML(lines: string[]): string {
+function tableBlockHTML(lines: string[], params?: ParamContext): string {
   const headers = splitCells(lines[0]);
   const aligns = splitCells(lines[1]).map((c) => {
     const l = c.startsWith(":"), r = c.endsWith(":");
     return l && r ? "center" : r ? "right" : "left";
   });
   const rows = lines.slice(2).map(splitCells);
-  const th = headers.map((h, i) => `<th style="text-align:${aligns[i] ?? "left"}">${inlineHTML(h)}</th>`).join("");
-  const trs = rows.map((r) => `<tr>${headers.map((_, i) => `<td style="text-align:${aligns[i] ?? "left"}">${inlineHTML(r[i] ?? "")}</td>`).join("")}</tr>`).join("");
+  const th = headers.map((h, i) => `<th style="text-align:${aligns[i] ?? "left"}">${inlineHTML(h, params)}</th>`).join("");
+  const trs = rows.map((r) => `<tr>${headers.map((_, i) => `<td style="text-align:${aligns[i] ?? "left"}">${inlineHTML(r[i] ?? "", params)}</td>`).join("")}</tr>`).join("");
   const source = lines.join("\n");
-  return `<div class="md-block md-table-block" contenteditable="false" data-source="${escape(source)}" title="Нажми, чтобы редактировать таблицу"><table><thead><tr>${th}</tr></thead><tbody>${trs}</tbody></table></div>`;
+  return `<div class="md-block md-table-block" contenteditable="false" data-source="${escape(source)}" title="Нажми, чтобы редактировать таблицу">
+    <div class="md-table-tools"><button class="md-mini-btn" data-tbl-act="add-row">+ строка</button><button class="md-mini-btn" data-tbl-act="add-col">+ колонка</button><button class="md-mini-btn" data-tbl-act="edit">код</button></div>
+    <table><thead><tr>${th}</tr></thead><tbody>${trs}</tbody></table></div>`;
+}
+
+function mathBlockHTML(bodyLines: string[], fullSource: string): string {
+  const res = renderLatexMath(bodyLines.join("\n"), true);
+  if (!res.ok) return errorBlockHTML("Формула LaTeX", res.error, fullSource);
+  return `<div class="md-block md-math-block" contenteditable="false" data-source="${escape(fullSource)}" title="Нажми, чтобы редактировать формулу">${res.html}</div>`;
+}
+
+function paramsBlockHTML(fullSource: string, ctx: ParamContext): string {
+  const rows = ctx.entries.map((e) => {
+    const isNum = typeof e.value === "number" && /^-?\d+(?:\.\d+)?$/.test(e.expr);
+    const valCell = e.error
+      ? `<span class="param-err">${escape(e.error)}</span>`
+      : isNum
+        ? `<input class="param-input" data-param-name="${escape(e.name)}" value="${escape(e.expr)}" />`
+        : `<span class="param-val">${escape(formatValue(e.value ?? ""))}</span><small class="param-expr">= ${escape(e.expr)}</small>`;
+    return `<div class="param-row"><b>${escape(e.name)}</b><div>${valCell}</div></div>`;
+  }).join("");
+  return `<div class="md-block md-params-block" contenteditable="false" data-source="${escape(fullSource)}">
+    <div class="md-block-bar"><span>параметры документа</span><button class="md-mini-btn" data-raw-edit>код</button></div>
+    <div class="param-grid">${rows || `<small>нет параметров</small>`}</div></div>`;
+}
+
+function compareBlockHTML(bodyLines: string[], fullSource: string): string {
+  const raw = bodyLines.join("\n");
+  const parseImg = (key: string) => {
+    const m = new RegExp(`^${key}:\\s*!\\[([^\\]]*)\\]\\(([^)]+)\\)`, "im").exec(raw)
+      ?? new RegExp(`^${key}:\\s*(\\S+)`, "im").exec(raw);
+    return m ? { alt: m[2] ? m[1] : key, src: (m[2] ?? m[1]).trim() } : null;
+  };
+  const before = parseImg("before");
+  const after = parseImg("after");
+  if (!before || !after) return errorBlockHTML("Сравнение изображений", "укажите before: и after:", fullSource);
+  const mode = (/^mode:\s*(slider|opacity|side)/im.exec(raw)?.[1]?.toLowerCase() ?? "slider") as "slider" | "opacity" | "side";
+  return `<div class="md-block md-compare-block mode-${mode}" contenteditable="false" data-source="${escape(fullSource)}" data-cmode="${mode}">
+    <div class="md-block-bar">
+      <span>сравнение изображений</span>
+      <div class="cmp-modes">
+        <button class="md-mini-btn${mode === "slider" ? " on" : ""}" data-cmp-mode="slider">ползунок</button>
+        <button class="md-mini-btn${mode === "opacity" ? " on" : ""}" data-cmp-mode="opacity">прозрачность</button>
+        <button class="md-mini-btn${mode === "side" ? " on" : ""}" data-cmp-mode="side">рядом</button>
+        <button class="md-mini-btn" data-raw-edit>код</button>
+      </div>
+    </div>
+    <div class="cmp-stage" style="--pos:50%;--op:0.5">
+      <div class="cmp-layer cmp-before"><img src="${escape(before.src)}" alt="${escape(before.alt)}" /><small>${escape(before.alt || "до")}</small></div>
+      <div class="cmp-layer cmp-after"><img src="${escape(after.src)}" alt="${escape(after.alt)}" /><small>${escape(after.alt || "после")}</small></div>
+      <div class="cmp-divider"><i></i></div>
+    </div>
+    <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label="сравнение" />
+  </div>`;
+}
+
+function imageBlockHTML(alt: string, src: string, fullSource: string): string {
+  return `<div class="md-block md-img-block" contenteditable="false" data-source="${escape(fullSource)}">
+    <img src="${escape(src)}" alt="${escape(alt)}" />
+    <div class="md-img-overlay">
+      <button class="md-mini-btn" data-img-compare data-img-src="${escape(src)}" data-img-alt="${escape(alt)}">сравнить с другим</button>
+      <button class="md-mini-btn" data-raw-edit>код</button>
+    </div>
+  </div>`;
+}
+
+let widgetResolver: ((name: string) => WidgetDef | undefined) | null = null;
+export function setWidgetResolver(fn: (name: string) => WidgetDef | undefined) { widgetResolver = fn; }
+
+function widgetInstanceHTML(bodyLines: string[], fullSource: string, idx: number): string {
+  const raw = bodyLines.join("\n");
+  const id = raw.match(/^id:\s*(.+)$/im)?.[1]?.trim() ?? "";
+  let state: Record<string, unknown> = {};
+  const sm = raw.match(/^state:\s*(\{[\s\S]*\})$/im);
+  if (sm) { try { state = JSON.parse(sm[1]); } catch { /* ignore */ } }
+  const def = id ? widgetResolver?.(id) : undefined;
+  const instId = `w-${idx}-${id}`;
+  const docHtml = def
+    ? buildWidgetIframeDoc(def, state, instId)
+    : `<!doctype html><html><body style="font:12px system-ui;color:#86868b;padding:10px">Виджет «${escape(id || "?")}» не найден в папке «виджеты/»</body></html>`;
+  return `<div class="md-block md-widget-block" contenteditable="false" data-source="${escape(fullSource)}" data-widget-inst="${escape(instId)}" data-widget-id="${escape(id)}">
+    <div class="md-block-bar"><span>виджет · ${escape(id || "без имени")}</span><button class="md-mini-btn" data-raw-edit>код</button></div>
+    <iframe class="widget-frame inline" sandbox="allow-scripts" srcdoc="${escape(docHtml)}"></iframe>
+  </div>`;
 }
 
 // ——— Безопасный HTML-виджет (#32): без JS, сети и опасных тегов ———
@@ -301,12 +402,31 @@ function errorBlockHTML(kind: string, reason: string, fullSource: string): strin
   return `<div class="md-block md-block-error" contenteditable="false" data-source="${escape(fullSource)}" title="Нажми, чтобы исправить исходник"><div class="md-error-head">${escape(kind)}: ${escape(reason)}</div><pre>${escape(fullSource)}</pre></div>`;
 }
 
-/** Разбивает Markdown на обычные строки и отрендеренные блоки (таблицы, HTML-виджеты, Mermaid). */
+/** Разбивает Markdown на обычные строки и отрендеренные блоки (таблицы, HTML-виджеты, Mermaid, LaTeX, параметры, сравнение, виджеты). */
 function renderBlocks(text: string): string {
+  const params = evaluateDocumentParams(text);
   const lines = text.split("\n");
   const out: string[] = [];
+  let widgetIdx = 0;
   for (let i = 0; i < lines.length; i++) {
-    const fence = /^```(html|mermaid)\s*$/i.exec(lines[i].trim());
+    const trimmed = lines[i].trim();
+    // Блочная математика $$ ... $$
+    if (trimmed.startsWith("$$")) {
+      if (trimmed.endsWith("$$") && trimmed.length > 4) {
+        out.push(mathBlockHTML([trimmed.slice(2, -2)], lines[i]));
+        continue;
+      }
+      let end = -1;
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim().startsWith("$$")) { end = j; break; }
+      }
+      if (end !== -1) {
+        out.push(mathBlockHTML(lines.slice(i + 1, end), lines.slice(i, end + 1).join("\n")));
+        i = end;
+        continue;
+      }
+    }
+    const fence = /^```(html|mermaid|params|compare|widget)\s*$/i.exec(trimmed);
     if (fence) {
       const lang = fence[1].toLowerCase();
       let end = -1;
@@ -316,25 +436,46 @@ function renderBlocks(text: string): string {
       if (end !== -1) {
         const body = lines.slice(i + 1, end);
         const full = lines.slice(i, end + 1).join("\n");
-        out.push(lang === "html" ? htmlBlockHTML(body, full) : mermaidBlockHTML(body, full));
+        if (lang === "html") out.push(htmlBlockHTML(body, full));
+        else if (lang === "mermaid") out.push(mermaidBlockHTML(body, full));
+        else if (lang === "params") out.push(paramsBlockHTML(full, params));
+        else if (lang === "compare") out.push(compareBlockHTML(body, full));
+        else if (lang === "widget") out.push(widgetInstanceHTML(body, full, widgetIdx++));
         i = end;
         continue;
       }
     }
+    const imgLine = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed);
+    if (imgLine) {
+      out.push(imageBlockHTML(imgLine[1], imgLine[2].trim(), lines[i]));
+      continue;
+    }
     if (i + 2 < lines.length && isTableRow(lines[i]) && isTableSep(lines[i + 1]) && isTableRow(lines[i + 2])) {
       let end = i + 2;
       while (end + 1 < lines.length && isTableRow(lines[end + 1]) && !lines[end + 1].trim().startsWith("```")) end++;
-      out.push(tableBlockHTML(lines.slice(i, end + 1)));
+      out.push(tableBlockHTML(lines.slice(i, end + 1), params));
       i = end;
       continue;
     }
-    out.push(lineHTML(lines[i]));
+    out.push(lineHTML(lines[i], params));
   }
   return out.join("");
 }
 
 export function editorHTML(text: string): string {
   return `<div class="note-text" contenteditable="plaintext-only" spellcheck="true">${renderBlocks(text)}</div>`;
+}
+
+function rawLineText(node: Node): string {
+  if (node.nodeType === 3) return node.textContent ?? "";
+  if (node instanceof HTMLElement) {
+    if (node.classList.contains("math-inline") || node.classList.contains("param-val") || node.classList.contains("param-err")) return "";
+    if (node.nodeName === "BR") return "";
+    let s = "";
+    node.childNodes.forEach((c) => { s += rawLineText(c); });
+    return s;
+  }
+  return "";
 }
 
 export function textOf(root: HTMLElement): string {
@@ -345,7 +486,7 @@ export function textOf(root: HTMLElement): string {
       lines.push(node.dataset.source);
       return;
     }
-    const t = node.nodeName === "BR" ? "" : (node.textContent ?? "");
+    const t = node.nodeName === "BR" ? "" : rawLineText(node);
     lines.push(...t.split("\n"));
   });
   return lines.join("\n");
@@ -408,27 +549,123 @@ function markActiveLine(root: HTMLElement) {
 
 /** Подписывает редактор: отдаёт текст на каждую правку. */
 export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) {
-  // Клик по таблице, HTML-виджету или схеме раскрывает исходник для редактирования.
-  root.addEventListener("click", (e) => {
-    const block = (e.target as HTMLElement).closest<HTMLElement>(".md-block");
-    if (block && root.contains(block) && block.dataset.source !== undefined) {
-      const sourceLines = block.dataset.source.split("\n");
-      const frag = document.createDocumentFragment();
-      const tmp = document.createElement("div");
-      tmp.innerHTML = sourceLines.map(lineHTML).join("");
-      const firstLine = tmp.firstElementChild as HTMLElement | null;
-      while (tmp.firstChild) frag.appendChild(tmp.firstChild);
-      block.replaceWith(frag);
-      if (firstLine) {
-        const range = document.createRange();
-        range.selectNodeContents(firstLine);
-        range.collapse(false);
-        const sel = getSelection()!;
-        sel.removeAllRanges();
-        sel.addRange(range);
+  const revealSource = (block: HTMLElement) => {
+    if (block.dataset.source === undefined) return;
+    const sourceLines = block.dataset.source.split("\n");
+    const frag = document.createDocumentFragment();
+    const tmp = document.createElement("div");
+    tmp.innerHTML = sourceLines.map((l) => lineHTML(l)).join("");
+    const firstLine = tmp.firstElementChild as HTMLElement | null;
+    while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+    block.replaceWith(frag);
+    if (firstLine) {
+      const range = document.createRange();
+      range.selectNodeContents(firstLine);
+      range.collapse(false);
+      const sel = getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    root.focus();
+    markActiveLine(root);
+  };
+
+  // Сохранение состояния экземпляров HTML-виджетов (#55) обратно в Markdown-документ.
+  const onWidgetMsg = (ev: MessageEvent) => {
+    if (!root.isConnected) { removeEventListener("message", onWidgetMsg); return; }
+    if (!ev.data || ev.data.type !== "notes-widget-state") return;
+    const inst = root.querySelector<HTMLElement>(`.md-widget-block[data-widget-inst="${CSS.escape(String(ev.data.id))}"]`);
+    if (!inst) return;
+    const id = inst.dataset.widgetId ?? "";
+    inst.dataset.source = `\`\`\`widget\nid: ${id}\nstate: ${JSON.stringify(ev.data.state ?? {})}\n\`\`\``;
+    onText(textOf(root));
+  };
+  addEventListener("message", onWidgetMsg);
+
+  // Живой ползунок сравнения изображений (#53) и интерактивные параметры (#51).
+  root.addEventListener("input", (e) => {
+    const target = e.target as HTMLElement;
+    if (target.classList.contains("cmp-range")) {
+      e.stopPropagation();
+      const val = (target as HTMLInputElement).value;
+      const stage = target.closest(".md-compare-block")?.querySelector<HTMLElement>(".cmp-stage");
+      if (stage) {
+        stage.style.setProperty("--pos", `${val}%`);
+        stage.style.setProperty("--op", String(Number(val) / 100));
       }
-      root.focus();
-      markActiveLine(root);
+      return;
+    }
+    if (target.classList.contains("param-input")) {
+      e.stopPropagation();
+      const name = target.dataset.paramName!;
+      const nextVal = (target as HTMLInputElement).value;
+      const block = target.closest<HTMLElement>(".md-params-block");
+      if (block && block.dataset.source !== undefined) {
+        const re = new RegExp(`(^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=\\s*)(.+)$`, "m");
+        block.dataset.source = block.dataset.source.replace(re, `$1${nextVal}`);
+        const full = textOf(root);
+        onText(full);
+        // Пересчитываем зависимые формулы, сохраняя фокус в инпуте параметра.
+        const selStart = (target as HTMLInputElement).selectionStart;
+        root.innerHTML = renderBlocks(full);
+        const restored = root.querySelector<HTMLInputElement>(`.param-input[data-param-name="${CSS.escape(name)}"]`);
+        if (restored) { restored.focus(); if (selStart !== null) restored.setSelectionRange(selStart, selStart); }
+      }
+      return;
+    }
+  }, true);
+
+  root.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement;
+    const block = target.closest<HTMLElement>(".md-block");
+    if (block && root.contains(block) && block.dataset.source !== undefined) {
+      if (target.closest("[data-raw-edit]")) { revealSource(block); return; }
+      const cmpMode = target.closest<HTMLElement>("[data-cmp-mode]");
+      if (cmpMode) {
+        const mode = cmpMode.dataset.cmpMode!;
+        block.classList.remove("mode-slider", "mode-opacity", "mode-side");
+        block.classList.add(`mode-${mode}`);
+        block.querySelectorAll("[data-cmp-mode]").forEach((b) => b.classList.toggle("on", b === cmpMode));
+        block.dataset.source = /^mode:/im.test(block.dataset.source)
+          ? block.dataset.source.replace(/^mode:\s*\S+/im, `mode: ${mode}`)
+          : block.dataset.source.replace(/\n```$/, `\nmode: ${mode}\n\`\`\``);
+        onText(textOf(root));
+        return;
+      }
+      const imgCmp = target.closest<HTMLElement>("[data-img-compare]");
+      if (imgCmp) {
+        const other = window.prompt("Вставьте путь или URL второго изображения для сравнения:", imgCmp.dataset.imgSrc ?? "");
+        if (!other?.trim()) return;
+        const src1 = imgCmp.dataset.imgSrc ?? "";
+        const alt1 = imgCmp.dataset.imgAlt || "до";
+        block.dataset.source = `\`\`\`compare\nbefore: ![${alt1}](${src1})\nafter: ![после](${other.trim()})\nmode: slider\n\`\`\``;
+        const full = textOf(root);
+        root.innerHTML = renderBlocks(full);
+        onText(full);
+        return;
+      }
+      const tblAct = target.closest<HTMLElement>("[data-tbl-act]");
+      if (tblAct) {
+        const act = tblAct.dataset.tblAct;
+        if (act === "edit") { revealSource(block); return; }
+        const lines = block.dataset.source.split("\n");
+        const cols = splitCells(lines[0]).length;
+        if (act === "add-row") {
+          lines.push(`| ${Array.from({ length: cols }, () => "значение").join(" | ")} |`);
+        } else if (act === "add-col") {
+          lines[0] = `${lines[0].replace(/\|\s*$/, "")} | колонка ${cols + 1} |`;
+          lines[1] = `${lines[1].replace(/\|\s*$/, "")} | --- |`;
+          for (let r = 2; r < lines.length; r++) lines[r] = `${lines[r].replace(/\|\s*$/, "")} | — |`;
+        }
+        block.dataset.source = lines.join("\n");
+        const full = textOf(root);
+        root.innerHTML = renderBlocks(full);
+        onText(full);
+        return;
+      }
+      // В интерактивных блоках не раскрываем исходник на каждый клик по контролам.
+      if (block.matches(".md-params-block, .md-compare-block, .md-widget-block, .md-img-block")) return;
+      revealSource(block);
       return;
     }
     markActiveLine(root);
@@ -479,7 +716,7 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
         });
       } else {
         const at = caret(root);
-        root.innerHTML = lines.map(lineHTML).join("");
+        root.innerHTML = lines.map((l) => lineHTML(l)).join("");
         if (at) place(root, at);
       }
     }

@@ -4,15 +4,17 @@
 
 import type { Api, Folder, Note } from "./api";
 import { icon } from "./icons";
+import { renderLatexMath } from "./math";
 import { blurIn } from "./motion";
+import { buildWidgetIframeDoc, parseWidgetFile, WIDGETS_ROOT } from "./widgets";
 
 export type BoardTool =
   | "cursor" | "hand" | "pen" | "fineliner" | "marker" | "eraser"
-  | "sticky" | "shape" | "text" | "table" | "comment";
+  | "sticky" | "shape" | "text" | "math" | "table" | "comment";
 
 export interface BoardItem {
   id: string;
-  kind: "sticky" | "shape" | "text" | "table" | "comment";
+  kind: "sticky" | "shape" | "text" | "math" | "table" | "comment" | "widget";
   x: number;
   y: number;
   w: number;
@@ -126,7 +128,7 @@ export function serializeBoardMarkdown(doc: BoardDoc): string {
   for (const p of doc.pages) {
     lines.push(`## ${p.name}`, "");
     for (const item of p.items) {
-      const label = { sticky: "стикер", shape: "фигура", text: "текст", table: "таблица", comment: "комментарий" }[item.kind];
+      const label = { sticky: "стикер", shape: "фигура", text: "текст", math: "формула", table: "таблица", comment: "комментарий", widget: "виджет" }[item.kind];
       lines.push(`- **${label}:** ${item.text.replace(/\n+/g, " / ").trim() || "…"}`);
     }
     if (p.strokes.length) lines.push(`- **штрихи:** ${p.strokes.length}`);
@@ -183,6 +185,15 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   let openCommentId: string | null = null;
   let activeColor = "#E54D33";
   let draftConn: { from: string; x: number; y: number } | null = null;
+  const widgetDefs = new Map<string, ReturnType<typeof parseWidgetFile>>();
+  async function loadBoardWidgets() {
+    const dir = host.tree()?.folders.find((f) => f.name.toLowerCase() === WIDGETS_ROOT);
+    if (!dir) return;
+    for (const n of dir.notes) {
+      const md = await host.backend.read(n.path).catch(() => "");
+      widgetDefs.set(n.title.toLowerCase(), parseWidgetFile(md, n.title));
+    }
+  }
   let doc: BoardDoc = {
     title: "доска",
     pages: [
@@ -346,6 +357,20 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         </div>`;
       }
       const style = `left:${it.x}px;top:${it.y}px;width:${it.w}px;min-height:${it.h}px;${it.color ? `background:${esc(it.color)};` : ""}`;
+      if (it.kind === "math") {
+        const res = renderLatexMath(it.text || "\\sum_{i=1}^{n} x_i", true);
+        return `<div class="board-item kind-math${sel}" data-item="${esc(it.id)}" style="${style}">
+          ${res.ok ? res.html : `<span class="math-err">${esc(res.error)}</span>`}
+          ${ports}<button class="board-item-del" data-del="${esc(it.id)}" title="удалить">×</button></div>`;
+      }
+      if (it.kind === "widget") {
+        const wdef = widgetDefs.get(it.text.trim().toLowerCase());
+        const docHtml = wdef ? buildWidgetIframeDoc(wdef, {}, `board-${it.id}`) : `<div style="font:12px system-ui;padding:10px;opacity:.6">виджет «${esc(it.text)}»</div>`;
+        return `<div class="board-item kind-widget${sel}" data-item="${esc(it.id)}" style="${style}">
+          <div class="board-widget-bar">${icon("widgets", 12)}<span>${esc(it.text)}</span></div>
+          <iframe class="board-widget-frame" sandbox="allow-scripts" srcdoc="${esc(docHtml)}"></iframe>
+          ${ports}<button class="board-item-del" data-del="${esc(it.id)}" title="удалить">×</button></div>`;
+      }
       if (it.kind === "table") {
         const rows = (it.text || "колонка 1 | колонка 2\nзначение | значение").split("\n").map((r) => r.split("|").map((c) => c.trim()));
         return `<div class="board-item kind-table${sel}" data-item="${esc(it.id)}" style="${style}">
@@ -435,6 +460,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
           <div class="board-dock-group">
             <button class="dock-btn${tool === "shape" ? " active" : ""}" data-tool="shape" title="фигура (R)">${icon("shape", 18)}</button>
             <button class="dock-btn${tool === "text" ? " active" : ""}" data-tool="text" title="текст (T)">${icon("text")}</button>
+            <button class="dock-btn${tool === "math" ? " active" : ""}" data-tool="math" title="формула LaTeX (M)">${icon("math")}</button>
           </div>
           <div class="board-dock-group">
             <button class="dock-btn${tool === "table" ? " active" : ""}" data-tool="table" title="таблица">${icon("table")}</button>
@@ -614,8 +640,10 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         sticky: { w: 184, h: 128, text: "новый стикер", color: STICKY_COLORS.includes(activeColor) ? activeColor : STICKY_COLORS[p.items.length % STICKY_COLORS.length] },
         shape: { w: 180, h: 96, text: "блок схемы", color: undefined },
         text: { w: 200, h: 42, text: "подпись" },
+        math: { w: 220, h: 72, text: "\\frac{a + b}{2} = \\sqrt{ab}" },
         table: { w: 260, h: 92, text: "этап | статус\nидея | готово" },
         comment: { w: 28, h: 28, text: "" },
+        widget: { w: 280, h: 160, text: "калькулятор" },
       };
       const kind = tool as BoardItem["kind"];
       const d = defaults[kind];
@@ -633,6 +661,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   async function openBoard(path: string) {
     selection = { kind: "board", path };
     if (!openBoards.includes(path)) openBoards.push(path);
+    await loadBoardWidgets();
     const raw = await host.backend.read(path).catch(() => "");
     const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "доска";
     doc = parseBoardMarkdown(raw, title);
