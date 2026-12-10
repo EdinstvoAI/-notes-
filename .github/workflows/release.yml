@@ -3,7 +3,7 @@
 name: release
 on:
   push:
-    tags: ["multi-v*"]
+    tags: ["multi-v*", "v*"]
 permissions:
   contents: write
 jobs:
@@ -35,16 +35,33 @@ jobs:
           otool -L target/release/notes-desktop
           ! otool -L target/release/notes-desktop | grep -E "/opt/homebrew|/usr/local/"
       # multi-v1.1.2-beta → «<notes> v1.1.2 beta multi»
-      - name: release name
+      # v2.0.0 → «<notes> v2.0.0»
+      - name: release metadata
         shell: bash
         run: |
-          v="${GITHUB_REF_NAME#multi-}"; v="${v/-beta./ beta }"; v="${v/-beta/ beta}"
-          echo "NAME=<notes> $v multi" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF_NAME" == multi-v* ]]; then
+            v="${GITHUB_REF_NAME#multi-}"; v="${v/-beta./ beta }"; v="${v/-beta/ beta}"
+            echo "NAME=<notes> $v multi" >> "$GITHUB_ENV"
+            echo "PRERELEASE=true" >> "$GITHUB_ENV"
+            echo "BODY=desktop/RELEASE-BETA.md" >> "$GITHUB_ENV"
+          else
+            echo "NAME=<notes> ${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "PRERELEASE=false" >> "$GITHUB_ENV"
+            echo "BODY=desktop/RELEASE-v2.md" >> "$GITHUB_ENV"
+          fi
+      - name: normalize installer names
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            cp "$(find target/release/bundle/dmg -name '*.dmg' -print -quit)" target/release/bundle/dmg/notes.dmg
+          else
+            cp "$(find target/release/bundle/nsis -name '*.exe' -print -quit)" target/release/bundle/nsis/notes.exe
+          fi
       - uses: softprops/action-gh-release@v2
         with:
           name: ${{ env.NAME }}
-          prerelease: true
-          body_path: desktop/RELEASE-BETA.md
+          prerelease: ${{ env.PRERELEASE }}
+          body_path: ${{ env.BODY }}
           files: |
             desktop/target/release/bundle/nsis/*.exe
             desktop/target/release/bundle/dmg/*.dmg
