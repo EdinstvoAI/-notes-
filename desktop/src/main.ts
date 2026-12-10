@@ -433,8 +433,8 @@ let sectionAction: (() => void) | null = null;
 let sectionCrumbClick: (() => void) | null = null;
 // Просмотр файла из хранилища (как Quick Look на маке): картинки, PDF, видео и аудио — прямо в листе;
 // остальное (Word, Excel…) — «открыть в программе».
-async function mountPreview() {
-  const box = page.querySelector<HTMLElement>(".preview-root");
+async function mountPreview(targetPage: HTMLElement = page) {
+  const box = targetPage.querySelector<HTMLElement>(".preview-root");
   if (!box) return;
   const path = box.dataset.path!;
   const ext = path.split(".").pop()!.toLowerCase();
@@ -457,89 +457,104 @@ async function mountPreview() {
   });
 }
 
-function mountSection() {
-  void mountPreview();
-  const cal = page.querySelector<HTMLElement>(".cal-root");
-  if (cal) void import("./calendar").then(({ mountCalendar }) => { if (cal.isConnected) mountCalendar(cal, sidebar, { backend, openNote, tasks: visibleTasks }); });
-  const tasks = page.querySelector<HTMLElement>(".tasks-root");
-  const video = page.querySelector<HTMLElement>(".video-root");
-  if (video) void import("./video").then(({ mountVideo }) => { if (video.isConnected) void mountVideo(video, sidebar, { openNote, reload, onCrumb: (t) => (crumb.textContent = t), inTauri: backend.inTauri }); });
+async function mountSection(targetPage: HTMLElement) {
+  void mountPreview(targetPage);
+  const cal = targetPage.querySelector<HTMLElement>(".cal-root");
+  if (cal) { const { mountCalendar } = await import("./calendar"); if (cal.isConnected) mountCalendar(cal, sidebar, { backend, openNote, tasks: visibleTasks }); return; }
+  const tasks = targetPage.querySelector<HTMLElement>(".tasks-root");
+  if (tasks) { const { mountTasks } = await import("./tasks"); if (tasks.isConnected) tasksScreen = mountTasks(tasks, sidebar, { backend, openNote, tasks: visibleTasks, onFilter: (t) => (crumb.textContent = t), undoable }); return; }
+  tasksScreen = null;
+  const video = targetPage.querySelector<HTMLElement>(".video-root");
+  if (video) { const { mountVideo } = await import("./video"); if (video.isConnected) await mountVideo(video, sidebar, { openNote, reload, onCrumb: (t) => (crumb.textContent = t), inTauri: backend.inTauri }); return; }
   sectionAction = null;
   sectionCrumbClick = null;
-  const boards = page.querySelector<HTMLElement>(".boards-root");
-  if (boards) void import("./boards").then(({ mountBoards }) => {
+  const boards = targetPage.querySelector<HTMLElement>(".boards-root");
+  if (boards) {
+    const { mountBoards } = await import("./boards");
     if (!boards.isConnected) return;
     mountBoards(boards, sidebar, {
       backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
       onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
     });
-  });
-  const slides = page.querySelector<HTMLElement>(".slides-root");
-  if (slides) void import("./slides").then(({ mountSlides }) => {
+    return;
+  }
+  const slides = targetPage.querySelector<HTMLElement>(".slides-root");
+  if (slides) {
+    const { mountSlides } = await import("./slides");
     if (!slides.isConnected) return;
     mountSlides(slides, sidebar, {
       backend, tree: () => state.tree, reload, onCrumb: setSectionCrumb,
       onAction: (fn) => (sectionAction = fn), onCrumbClick: (fn) => (sectionCrumbClick = fn),
       onExportPdf: (title, list) => void exportPdf({ title, kind: "slides", slides: list }),
     });
-  });
-  const widgets = page.querySelector<HTMLElement>(".widgets-root");
-  if (widgets) void import("./widgets").then(({ mountWidgets }) => {
+    return;
+  }
+  const widgets = targetPage.querySelector<HTMLElement>(".widgets-root");
+  if (widgets) {
+    const { mountWidgets } = await import("./widgets");
     if (!widgets.isConnected) return;
     mountWidgets(widgets, sidebar, {
       backend, tree: () => state.tree, reload: async () => { await reload(); await syncWidgetCache(); }, onCrumb: setSectionCrumb,
     });
-  });
-  const sync = page.querySelector<HTMLElement>(".sync-root");
-  if (sync) void import("./sync").then(({ mountSync }) => {
+    return;
+  }
+  const sync = targetPage.querySelector<HTMLElement>(".sync-root");
+  if (sync) {
+    const { mountSync } = await import("./sync");
     if (!sync.isConnected) return;
-    void mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
+    await mountSync(sync, sidebar, { inTauri: backend.inTauri, error: () => syncError,
       pushNow: async () => { syncError = null; await syncWithGithub(); void refreshSync(); },
       hasRemote: async () => (await backend.githubStatus()).remote !== null,
       lastPush: () => prefs.lastSync ?? null,
       reload: async () => { await reload(); if (state.selection.kind === "note") state.text = await backend.read(state.selection.path).catch(() => ""); } });
-  });
-  const safeRoot = page.querySelector<HTMLElement>(".safe-root");
-  if (safeRoot) void import("./safe").then(({ mountSafe }) => {
+    return;
+  }
+  const safeRoot = targetPage.querySelector<HTMLElement>(".safe-root");
+  if (safeRoot) {
+    const { mountSafe } = await import("./safe");
     if (!safeRoot.isConnected) return;
-    void mountSafe(safeRoot, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
+    await mountSafe(safeRoot, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
       setPrefs: async (p) => { applyPrefs(p); await backend.setPrefs(p); } });
-  });
-  const mcp = page.querySelector<HTMLElement>(".mcp-root");
-  if (mcp) void import("./mcp").then(({ mountMcp }) => {
+    return;
+  }
+  const mcp = targetPage.querySelector<HTMLElement>(".mcp-root");
+  if (mcp) {
+    const { mountMcp } = await import("./mcp");
     if (!mcp.isConnected) return;
-    void mountMcp(mcp, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
+    await mountMcp(mcp, sidebar, { inTauri: backend.inTauri, prefs: () => prefs,
       setPrefs: async (p) => { applyPrefs(p); await backend.setPrefs(p); }, folders: () => (state.tree?.folders ?? []).map((f) => f.name) });
-  });
-  const settings = page.querySelector<HTMLElement>(".settings-root");
-  if (settings) void import("./settings").then(({ mountSettings }) => {
+    return;
+  }
+  const settings = targetPage.querySelector<HTMLElement>(".settings-root");
+  if (settings) {
+    const { mountSettings } = await import("./settings");
     if (!settings.isConnected) return;
-    void mountSettings(settings, sidebar, { backend, onCrumb: (t) => (crumb.textContent = t), apply: applyPrefs,
+    await mountSettings(settings, sidebar, { backend, onCrumb: (t) => (crumb.textContent = t), apply: applyPrefs,
       pickVault: async () => { const tree = await backend.pickVault(); if (tree) { state.tree = tree; state.tabs = []; state.selection = { kind: "folder", path: "" }; await reload(); } render(); },
       ensureFolder, refreshSync, sync: async () => { await syncWithGithub(); await refreshSync(); } });
-  });
-  tasksScreen = null;
-  if (tasks) void import("./tasks").then(({ mountTasks }) => {
-    if (tasks.isConnected) tasksScreen = mountTasks(tasks, sidebar, { backend, openNote, tasks: visibleTasks, onFilter: (t) => (crumb.textContent = t), undoable });
-  });
+  }
 }
 
+let renderSeq = 0;
 function renderContent() {
   const key = `${state.section}:${state.selection.kind}:${state.selection.path}:${!!state.tree}`;
   const html = contentHTML();
-  if (key === lastKey) { page.innerHTML = html; bindEditor(); mountSection(); return; }
+  if (key === lastKey) { page.innerHTML = html; bindEditor(); void mountSection(page); return; }
   lastKey = key;
+  const seq = ++renderSeq;
   const old = page;
   const next = document.createElement("div");
   next.className = "page entering";
   next.innerHTML = html;
   old.after(next);
-  old.classList.add("leaving");
-  requestAnimationFrame(() => next.classList.remove("entering"));
-  setTimeout(() => old.remove(), 240);
   page = next;
   bindEditor();
-  mountSection();
+  // Сначала полностью монтируем раздел (DOM готов), затем одним кадром убираем старую страницу и плавно проявляем новую.
+  void mountSection(next).then(() => {
+    if (seq !== renderSeq || !next.isConnected) { next.remove(); return; }
+    old.remove();
+    requestAnimationFrame(() => next.classList.remove("entering"));
+  });
 }
 
 /** Капсула пути прячется, когда её место занимают вкладки открытого или шапка календаря: одна верхняя строка во всех разделах. */

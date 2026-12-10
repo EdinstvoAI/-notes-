@@ -154,9 +154,8 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
           mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%); }
 .page { position: absolute; inset: 0; overflow-y: auto; padding: 51px 0 60px; scrollbar-width: none;
-  transition: opacity .22s var(--smooth), transform .22s var(--smooth); }
-.page.leaving { opacity: 0; transform: translate3d(0, -4px, 0); pointer-events: none; }
-.page.entering { opacity: 0; transform: translate3d(0, 6px, 0); }
+  transition: opacity .15s ease-out; }
+.page.entering { opacity: 0; pointer-events: none; }
 
 .actions { position: absolute; right: 15px; top: 15px; display: flex; gap: 10px; z-index: 3; }
 .icon-button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
