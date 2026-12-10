@@ -187,7 +187,7 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
           <p class="widgets-sub">${esc(def.description || "Адаптивный локальный HTML-виджет — создаётся через MCP-агента (create_widget), поддерживает светлую и тёмную темы")}</p>
         </div>
         <div class="widgets-actions">
-          <label class="widgets-net"><input type="checkbox" data-wnet ${def.network ? "checked" : ""}/> сеть</label>
+          <button class="pill widgets-net-btn${def.network ? " on" : ""}" data-wnet title="Разрешить виджету доступ в сеть"><i></i><span>${def.network ? "сеть: вкл" : "сеть: выкл"}</span></button>
           <button class="pill" data-wtoggle-code>${showCode ? "скрыть код" : "код"}</button>
           ${activeWidgetPath ? `<button class="pill danger" data-wdel>удалить</button>` : ""}
         </div>
@@ -205,13 +205,9 @@ export function mountWidgets(root: HTMLElement, sidebar: HTMLElement, host: Widg
       if (frame) frame.srcdoc = buildWidgetIframeDoc(def, {}, "preview");
       scheduleSave();
     });
-    root.querySelector<HTMLInputElement>("[data-wnet]")?.addEventListener("change", (e) => {
-      def.network = (e.target as HTMLInputElement).checked;
-      scheduleSave();
-      renderMain();
-    });
     root.onclick = (e) => {
       const t = e.target as HTMLElement;
+      if (t.closest("[data-wnet]")) { def.network = !def.network; scheduleSave(); renderMain(); return; }
       if (t.closest("[data-wtoggle-code]")) { showCode = !showCode; renderMain(); return; }
       if (t.closest("[data-wdel]") && activeWidgetPath) {
         const victim = activeWidgetPath;

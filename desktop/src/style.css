@@ -1157,7 +1157,10 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .widgets-sub { margin-top: 6px; color: var(--gray); font-size: 12px; max-width: 560px; }
 .widgets-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .widgets-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.widgets-net { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--gray); cursor: pointer; margin-right: 4px; }
+.widgets-net-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--gray); }
+.widgets-net-btn i { width: 7px; height: 7px; border-radius: 50%; background: rgba(var(--fg), 0.22); transition: background-color .2s var(--smooth); }
+.widgets-net-btn.on { color: var(--ink); }
+.widgets-net-btn.on i { background: var(--coral); }
 .widgets-hint { font-size: 11px; color: var(--gray); }
 .widget-frame { flex: 1; width: 100%; min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: rgba(var(--fg), 0.02); }
 .widget-frame.inline { min-height: 110px; height: 140px; border-radius: 10px; }
