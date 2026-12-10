@@ -1,0 +1,3 @@
+[mcp_servers.notes]
+command = "/Applications/<notes>.app/Contents/MacOS/<notes>"
+args = ["--mcp"]
