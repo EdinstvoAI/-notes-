@@ -88,6 +88,7 @@ function schedule() { pending ||= requestAnimationFrame(sync); }
 // Пересчитываем линзы на кадрах только пока движется их контейнер.
 function followMotion() {
   motionFrame = 0;
+  if (document.getElementById("app")?.classList.contains("launch-rise")) return;
   const theming = document.documentElement.classList.contains("theming");
   const moving = theming || document.getAnimations().some(animation => {
     const effect = animation.effect;
