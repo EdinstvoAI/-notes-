@@ -99,6 +99,9 @@
 - `desktop/src-tauri/native/MacBridge.swift` — системные API Apple за C ABI.
 - `desktop/src-tauri/src/platform/macos.rs` — безопасная граница Rust/Swift и освобождение ответа.
 - `desktop/src-tauri/src/intelligence.rs` — команды Foundation Models с проверкой параллельной правки.
+- `desktop/src-tauri/Entitlements.plist` — доступ к календарям для EventKit при подписании приложения.
+- `desktop/src-tauri/src/platform/calendar.rs` — системный статус доступа, EventKit календари/события и синхронизация задач.
+- `desktop/src-tauri/src/platform/microphone.rs` — статус TCC-доступа к микрофону macOS и переход в настройки после отказа.
 
 - `desktop/src-tauri/tauri.windows.conf.json` — рамка Windows и оформление NSIS.
 - `desktop/src-tauri/icons/installer-header.bmp` — шапка NSIS 150×57 из графики приложения.

@@ -1,8 +1,8 @@
 # Changelog
 
-## 2.0.0-rc.1 — 2026-12-10
+## 2.0.0 — 2026-12-11
 
-Release candidate for `<notes>` 2.0 on macOS (Apple Silicon) and Windows (x64) from one shared Rust + Tauri codebase. Plain Markdown files in a folder you own, git history, on-device speech recognition, boards, presentations, widgets, formulas, and PDF export.
+Release for `<notes>` 2.0 on macOS (Apple Silicon) and Windows (x64) from one shared Rust + Tauri codebase. Plain Markdown files in a folder you own, git history, on-device speech recognition, boards, presentations, widgets, formulas, and PDF export.
 
 ### Notes and Markdown
 - Graphical cell-by-cell table editing right inside notes (`+`/`−` row and column, `Enter` navigation) while keeping pure GFM Markdown on disk.
@@ -23,6 +23,10 @@ Release candidate for `<notes>` 2.0 on macOS (Apple Silicon) and Windows (x64) f
 - Rust release profile with thin LTO (`notes.app` reduced from 55 MiB to 50 MiB).
 - Branded macOS `.dmg` (matching native `<notes>` artwork) and branded Russian/English Windows NSIS `.exe` installer.
 - Native Retina `@2x` template `<n>` menu bar icon on macOS.
+
+### Permissions and dictation
+- Show Apple Calendar permission state in Settings and provide the system prompt or a direct route to System Settings after an earlier denial.
+- Show microphone permission state on macOS and the Windows privacy settings route; surface recording failures in the app.
 
 ### Downloads
 - Apple Silicon macOS: `.dmg`.

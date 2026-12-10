@@ -19,9 +19,13 @@
 
 Формат строки: статус, **что**, где лежит, состояние, следующий шаг.
 
-Обновлено: 10.12.2026.
+Обновлено: 11.12.2026.
 
 ## Задачи
+
+- [в работе] **Доступ к календарю Apple в v2.0.0 [#63](https://github.com/EdinstvoAI/-notes-/issues/63)** (11.12.2026): добавлены entitlement EventKit, состояние/запрос доступа в настройках. Локальный DMG проверен, путь `desktop/target/release/bundle/dmg/notes_2.0.0_aarch64.dmg`, SHA-256 `d2f81244cf1d1365712664235d6db6e7442fd8c8eb5e960915b2ca8931262141`. Живая проверка на чистом запросе TCC не выполнялась.
+- [в работе] **Надиктовка macOS не работает** (11.12.2026): GigaAM распознала тестовую запись; добавлены проверка/запрос разрешения микрофона AVFoundation, переход в настройки после отказа и показ ошибок записи. Сборка приложения прошла; системный запрос на устройстве ещё не подтверждён вручную.
+- [в работе] **Пересобрать релиз 2.0.0 через GitHub Actions** (11.12.2026): подготовлены version 2.0.0 и конфигурация CI для DMG/EXE. Заменить релиз и тег можно после публикации коммита; локальный `gh auth status` сообщил, что токен GitHub недействителен, поэтому Actions и EXE пока не запущены.
 
 - [готово] **Проверка и выравнивание дизайна и анимаций Notes Multi [#45](https://github.com/EdinstvoAI/-notes-/issues/45)** (10.12.2026): PR [#57](https://github.com/EdinstvoAI/-notes-/pull/57) влит в `Dev/Multi` (`ed49107`), закрыты [#45](https://github.com/EdinstvoAI/-notes-/issues/45), [#46](https://github.com/EdinstvoAI/-notes-/issues/46), [#48](https://github.com/EdinstvoAI/-notes-/issues/48), [#49](https://github.com/EdinstvoAI/-notes-/issues/49).
 
