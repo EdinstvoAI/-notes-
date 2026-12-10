@@ -91,3 +91,22 @@
 - `<notes>/AppIcon.icon` — иконка приложения (Icon Composer): слой планок и слой надписи, светлая и тёмная.
 - `notes.entitlements` — права, которых нет в настройках сборки (bookmarks).
 - `<notes>.xcodeproj` — проект Xcode, пакеты подключены локально.
+
+## Общая версия Tauri (`desktop/`)
+
+- `desktop/src/glass.ts` — жизненный цикл материалов Edinstvo Glass всех окон.
+- `desktop/core/src/sections.rs` — разделы «Кратко» и «Задачи», сохраняющие остальной Markdown.
+- `desktop/src-tauri/native/MacBridge.swift` — системные API Apple за C ABI.
+- `desktop/src-tauri/src/platform/macos.rs` — безопасная граница Rust/Swift и освобождение ответа.
+- `desktop/src-tauri/src/intelligence.rs` — команды Foundation Models с проверкой параллельной правки.
+
+- `desktop/src-tauri/tauri.windows.conf.json` — рамка Windows и оформление NSIS.
+- `desktop/src-tauri/icons/installer-header.bmp` — шапка NSIS 150×57 из графики приложения.
+- `desktop/src-tauri/icons/installer-sidebar.bmp` — боковая панель NSIS 164×314.
+- `desktop/src/boards.ts` — раздел «доски»: холст с точками, стикеры/фигуры/формулы/виджеты/связи/штрихи в Markdown и стеклянная нижняя панель.
+- `desktop/src/slides.ts` — раздел «презентации»: Markdown-слайды через `---`, таблицы, статические HTML-виджеты, LaTeX и выбор макетов.
+- `desktop/src/math.ts` — локальный безопасный рендерер LaTeX → MathML для заметок, досок, презентаций и PDF (#56).
+- `desktop/src/params.ts` — параметрические документы (`params` + `{{= формула}}`) с безопасным парсером и защитой от циклов (#51).
+- `desktop/src/widgets.ts` — раздел «виджеты» и локальная библиотека HTML-виджетов в `виджеты/*.md` с песочницей CSP (#55).
+- `desktop/src/pdf.ts` — локальный предпросмотр и векторный экспорт заметок и презентаций в PDF (#50).
+- `desktop/tests/ui-tour.py` — сквозной UI-тур macOS/Windows от онбординга по всем разделам (скриншоты и видео).

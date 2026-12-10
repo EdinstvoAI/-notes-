@@ -1,0 +1,121 @@
+// Локальный экспорт заметок и презентаций в PDF (#50):
+// Модальное окно предпросмотра с выбором размера страницы, ориентации и полей.
+// Печать идёт через @media print + нативный window.print() — текст, таблицы и MathML остаются векторными.
+
+import { editorHTML } from "./editor";
+
+export interface PdfExportOptions {
+  title: string;
+  kind: "note" | "slides";
+  markdown?: string;
+  slides?: { layout: string; html: string }[];
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+let overlay: HTMLElement | null = null;
+let printRoot: HTMLElement | null = null;
+let pageStyle: HTMLStyleElement | null = null;
+
+function closePdfExport() {
+  overlay?.remove(); overlay = null;
+  printRoot?.remove(); printRoot = null;
+  pageStyle?.remove(); pageStyle = null;
+}
+
+export function openPdfExport(opts: PdfExportOptions) {
+  closePdfExport();
+  let size: "A4" | "Letter" = "A4";
+  let orient: "portrait" | "landscape" = opts.kind === "slides" ? "landscape" : "portrait";
+  let margin: "normal" | "narrow" | "wide" = opts.kind === "slides" ? "narrow" : "normal";
+  let scale = 100;
+
+  overlay = document.createElement("div");
+  overlay.className = "search-overlay shown pdf-overlay";
+
+  const marginMm = () => margin === "narrow" ? "8mm" : margin === "wide" ? "24mm" : "15mm";
+
+  const buildContent = () => {
+    if (opts.kind === "slides" && opts.slides) {
+      return opts.slides.map((s) =>
+        `<section class="pdf-slide-page"><article class="slide-card layout-${esc(s.layout)}">${s.html}</article></section>`
+      ).join("");
+    }
+    return `<article class="pdf-note-page"><h1>${esc(opts.title)}</h1>${editorHTML(opts.markdown ?? "")}</article>`;
+  };
+
+  function render() {
+    if (!overlay) return;
+    const html = buildContent();
+    overlay.innerHTML = `
+      <div class="pdf-modal" role="dialog" aria-label="экспорт в PDF">
+        <div class="pdf-head">
+          <div><b>экспорт в PDF</b><small>${esc(opts.title)}</small></div>
+          <div class="pdf-opts">
+            ${opts.kind === "note" ? `
+              <select data-pdf="size" aria-label="размер">
+                <option value="A4"${size === "A4" ? " selected" : ""}>A4</option>
+                <option value="Letter"${size === "Letter" ? " selected" : ""}>Letter</option>
+              </select>
+              <select data-pdf="orient" aria-label="ориентация">
+                <option value="portrait"${orient === "portrait" ? " selected" : ""}>портрет</option>
+                <option value="landscape"${orient === "landscape" ? " selected" : ""}>альбом</option>
+              </select>
+              <select data-pdf="margin" aria-label="поля">
+                <option value="normal"${margin === "normal" ? " selected" : ""}>поля 15 мм</option>
+                <option value="narrow"${margin === "narrow" ? " selected" : ""}>узкие 8 мм</option>
+                <option value="wide"${margin === "wide" ? " selected" : ""}>широкие 24 мм</option>
+              </select>
+            ` : `<span class="pdf-hint">16:9 · альбомная · ${opts.slides?.length ?? 0} сл.</span>`}
+            <select data-pdf="scale" aria-label="масштаб">
+              <option value="100"${scale === 100 ? " selected" : ""}>100%</option>
+              <option value="90"${scale === 90 ? " selected" : ""}>90%</option>
+              <option value="80"${scale === 80 ? " selected" : ""}>80%</option>
+            </select>
+          </div>
+          <div class="pdf-acts">
+            <button class="pill" data-pdf-close>отмена</button>
+            <button class="coral-capsule pdf-save" data-pdf-print>сохранить PDF</button>
+          </div>
+        </div>
+        <div class="pdf-preview-wrap">
+          <div class="pdf-sheet-preview ${orient}" style="zoom:${scale}%">${html}</div>
+        </div>
+      </div>`;
+
+    overlay.querySelectorAll<HTMLSelectElement>("select[data-pdf]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        if (sel.dataset.pdf === "size") size = sel.value as "A4" | "Letter";
+        else if (sel.dataset.pdf === "orient") orient = sel.value as "portrait" | "landscape";
+        else if (sel.dataset.pdf === "margin") margin = sel.value as "normal" | "narrow" | "wide";
+        else if (sel.dataset.pdf === "scale") scale = Number(sel.value) || 100;
+        render();
+      });
+    });
+
+    overlay.querySelector("[data-pdf-close]")?.addEventListener("click", closePdfExport);
+    overlay.querySelector("[data-pdf-print]")?.addEventListener("click", () => {
+      printRoot?.remove();
+      pageStyle?.remove();
+      pageStyle = document.createElement("style");
+      pageStyle.textContent = `@page { size: ${size} ${orient}; margin: ${marginMm()}; }`;
+      document.head.append(pageStyle);
+      printRoot = document.createElement("div");
+      printRoot.className = `pdf-print-root ${opts.kind}`;
+      printRoot.style.zoom = `${scale}%`;
+      printRoot.innerHTML = html;
+      document.body.append(printRoot);
+      const cleanup = () => {
+        printRoot?.remove(); printRoot = null;
+        pageStyle?.remove(); pageStyle = null;
+        removeEventListener("afterprint", cleanup);
+      };
+      addEventListener("afterprint", cleanup);
+      window.print();
+    });
+  }
+
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closePdfExport(); });
+  document.body.append(overlay);
+  render();
+}
