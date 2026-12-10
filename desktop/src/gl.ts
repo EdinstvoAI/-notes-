@@ -118,10 +118,9 @@ void main() {
 export const DROPZONE = `
 uniform vec2 size; uniform float t, on, dark, scale;
 vec3 footage(vec2 p) {
-  float speed = 0.25 + on * 0.35;
-  vec2 a = vec2(0.25 + 0.2 * sin(t * speed * 0.9), 0.5 + 0.35 * cos(t * speed * 0.7));
-  vec2 b = vec2(0.7 + 0.2 * cos(t * speed * 0.6 + 1.3), 0.45 + 0.4 * sin(t * speed * 0.8 + 0.4));
-  vec2 c = vec2(0.5 + 0.35 * sin(t * speed * 0.5 + 2.1), 0.6 + 0.3 * cos(t * speed * 1.1 + 2.7));
+  vec2 a = vec2(0.25 + 0.2 * sin(t * 0.9), 0.5 + 0.35 * cos(t * 0.7));
+  vec2 b = vec2(0.7 + 0.2 * cos(t * 0.6 + 1.3), 0.45 + 0.4 * sin(t * 0.8 + 0.4));
+  vec2 c = vec2(0.5 + 0.35 * sin(t * 0.5 + 2.1), 0.6 + 0.3 * cos(t * 1.1 + 2.7));
   float ga = exp(-dot(p - a, p - a) * 9.0) * 0.9, gb = exp(-dot(p - b, p - b) * 11.0) * 0.55, gc = exp(-dot(p - c, p - c) * 14.0) * 0.35;
   vec3 coral = vec3(0.898, 0.302, 0.2), amber = vec3(0.95, 0.62, 0.25), lilac = vec3(0.55, 0.42, 0.9);
   vec3 night = (vec3(0.03, 0.03, 0.035) + coral * ga + amber * gb + lilac * gc) * (0.55 + on * 0.6);
