@@ -1,4 +1,4 @@
-# Релиз Tauri-версии на обе ОС: пушишь тег `v2.0.0-rc.1` (или `multi-v…`) — Actions собирает exe (Windows) и dmg (macOS)
+# Релиз Tauri-версии на обе ОС: пушишь тег `v2.0.0` (или `multi-v…`) — Actions собирает exe (Windows) и dmg (macOS)
 # и выкладывает полноценный релиз. Репозиторий открытый: только GITHUB_TOKEN, без секретов.
 name: release
 on:
@@ -28,6 +28,11 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npx tauri build --bundles ${{ matrix.os == 'windows-latest' && 'nsis' || 'dmg' }}
+      # Сохраняем оба имени установщика из прежнего релиза, чтобы Actions заменил оба EXE.
+      - name: legacy Windows installer name
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: cp target/release/bundle/nsis/*-setup.exe target/release/bundle/nsis/notes.exe
       # Приложение не должно тянуть библиотеки из Homebrew раннера: у людей их нет.
       - name: no homebrew libraries
         if: matrix.os == 'macos-latest'
@@ -44,6 +49,7 @@ jobs:
         with:
           name: ${{ env.NAME }}
           prerelease: false
+          overwrite_files: true
           body_path: desktop/RELEASE.md
           files: |
             desktop/target/release/bundle/nsis/*.exe
