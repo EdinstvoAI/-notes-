@@ -283,8 +283,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mac-dialog { flex: 1; min-width: 220px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; }
 .mac-dialog b { display: block; font-size: 13px; color: var(--ink); margin-bottom: 4px; }
 .mac-dialog small { display: block; color: var(--muted); line-height: 1.45; margin-bottom: 10px; }
-.mac-dialog-btns { display: flex; gap: 8px; }
-.mock-btn { height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.mac-dialog-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.mock-btn { height: 30px; padding: 0 13px; border-radius: 999px; font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .mock-btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
 
 /* Интерактивный мокап Windows SmartScreen */
