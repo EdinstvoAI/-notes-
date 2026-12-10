@@ -4,6 +4,7 @@ import LocalAuthentication
 import CryptoKit
 import AppKit
 import ApplicationServices
+import AVFoundation
 
 // Системные API остаются на Swift; интерфейс, файлы и состояние приложения — в Tauri/Rust.
 // JSON передаётся в памяти через C ABI: пароли и текст заметок не попадают в аргументы процессов.
@@ -104,6 +105,16 @@ private func run(_ request: [String: Any]) throws -> Any {
     case "auth_available":
         var error: NSError?
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+    case "microphone_state":
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: return "authorized"
+        case .notDetermined: return "not-determined"
+        case .denied: return "denied"
+        case .restricted: return "restricted"
+        @unknown default: return "restricted"
+        }
+    case "microphone_request":
+        return try wait { await AVCaptureDevice.requestAccess(for: .audio) }
     case "auth_verify":
         return try wait { try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: text) }
     case "screen_locked":

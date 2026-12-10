@@ -117,6 +117,12 @@ fn cal_state() -> platform::calendar::State { platform::calendar::state() }
 async fn cal_request() -> bool { tauri::async_runtime::spawn_blocking(platform::calendar::request).await.unwrap_or(false) }
 
 #[tauri::command]
+fn microphone_state() -> platform::microphone::State { platform::microphone::state() }
+
+#[tauri::command]
+async fn microphone_request() -> bool { tauri::async_runtime::spawn_blocking(platform::microphone::request).await.unwrap_or(false) }
+
+#[tauri::command]
 fn cal_calendars() -> Vec<platform::calendar::CalendarInfo> { platform::calendar::calendars() }
 
 #[tauri::command]
@@ -1006,7 +1012,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_vault, create_vault, create_vault_at, set_app_icon, last_vault, tree, read_note, write_note, create_note, rename_note, search, tasks, os,
-            cal_state, cal_request, cal_calendars, cal_events, cal_move, cal_rename, cal_remove, cal_create_calendar, cal_rename_calendar, cal_set_color, cal_remove_calendar, cal_links, cal_sync,
+            cal_state, cal_request, cal_calendars, cal_events, cal_move, cal_rename, cal_remove, cal_create_calendar, cal_rename_calendar, cal_set_color, cal_remove_calendar, cal_links, cal_sync, microphone_state, microphone_request,
             create_folder, duplicate, move_into, copy_in, trash, untrash, reveal, open_default, absolute, pins, set_pins,
             templates, create_from_template, daily,
             set_due, set_done, set_task_title, delete_task, append_task, export_ics, ics, prefs, set_prefs, vault_path, git_status, git_enable, git_commit, set_tray_icon, show_main, safe::safe_state, safe::safe_create, safe::safe_unlock, safe::safe_unlock_hello, safe::safe_lock, safe::safe_items, safe::safe_put, safe::safe_delete, safe::safe_import, safe::safe_codes, safe::safe_totp, safe::safe_generate, safe::safe_weak, safe::safe_copy, safe::screen_locked, mcp::mcp_info, mcp::mcp_clear_log, mcp::mcp_skills, mcp::mcp_install_skill, git_history, git_revert, git_restore, git_file_at, git_restore_file, selftest, selftest_slow, selftest_log, selftest_env, debug_section,

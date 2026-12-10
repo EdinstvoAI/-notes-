@@ -4,6 +4,7 @@
 import { api, type Api, type Folder, type Note } from "./api";
 import { os } from "./platform";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { lockApi, showUnlock } from "./lock";
 import { blurIn, leaving } from "./motion";
 export type { Note };
@@ -1083,6 +1084,11 @@ async function openVideo(id: string) {
 export const shell = { get backend() { return backend; }, get state() { return state; }, openNote, openVideo, app };
 (async () => {
   backend = await api;
+  if (backend.inTauri) {
+    await listen<{ state: string; message?: string }>("dictation", ({ payload }) => {
+      if (payload.state === "error") toast(payload.message ?? "надиктовка не запустилась");
+    }).catch(() => {});
+  }
   const params = new URLSearchParams(location.search);
   const demo = params.get("open");
   const tourOnboarding = !backend.inTauri && params.get("onboarding") === "1";

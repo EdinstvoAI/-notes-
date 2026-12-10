@@ -81,6 +81,8 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
   let gh: Awaited<ReturnType<Api["githubStatus"]>> = { signed_in: false, remote: null, unpushed: false };
   let login: { code: string; url: string; error?: string } | null = null;
   let intelligence: { supported: boolean; reason: string | null } = { supported: false, reason: null };
+  let calendarAccess: { supported: boolean; access: string } | null = null;
+  let microphoneAccess: { supported: boolean; access: string } | null = null;
   let renderFrame = 0;
   function update() {
     renderFrame ||= requestAnimationFrame(() => {
@@ -112,6 +114,8 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       load("meaning", invoke<boolean>("meaning_installed"), value => { meaning = value; });
       load("lock", lockApi.state(), value => { lock = value; });
       load("intelligence", invoke<typeof intelligence>("intelligence_state"), value => { intelligence = value; });
+      load("calendar", invoke<typeof calendarAccess>("cal_state"), value => { calendarAccess = value; });
+      load("microphone", invoke<typeof microphoneAccess>("microphone_state"), value => { microphoneAccess = value; });
     }
   }
   const availability = (name: string) => errors.has(name) ? later("не удалось загрузить") : later("загружаем…");
@@ -156,13 +160,35 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
           + note("внутри шаблона подставятся {{дата}}, {{время}} и {{название}}")
           + row("заметка на каждый день", "создавать при запуске в «дневник» из шаблона «день»", toggle("daily", prefs.daily ?? false));
       case "calendar":
+        const calendarDescription = !calendarAccess
+          ? errors.has("calendar") ? "не удалось проверить системное разрешение" : "проверяем системное разрешение…"
+          : calendarAccess.access === "full" ? "события и задачи синхронизируются с Apple Calendar"
+          : calendarAccess.access === "denied" ? "разреши доступ в системных настройках Mac"
+          : "разреши приложению читать и создавать события";
+        const calendarAction = !calendarAccess
+          ? later(errors.has("calendar") ? "повторить проверку" : "проверяем…")
+          : calendarAccess.access === "full" ? granted("доступ есть")
+          : pill("calendar-access", calendarAccess.access === "denied" ? "открыть настройки" : "дать доступ");
         return row("календарь в приложении", "показывает задачи с датой из заметок", granted("включено"))
-          + row(isMac ? "календарь apple" : "календарь windows и outlook", isMac ? "переезжает с мака" : "выгрузить задачи с датой в файл .ics", isMac ? later() : pill("ics", "сохранить .ics"))
+          + (isMac ? row("календарь apple", calendarDescription, calendarAction)
+            : row("календарь windows и outlook", "выгрузить задачи с датой в файл .ics", pill("ics", "сохранить .ics")))
           + `<div class="caption-line">задачи из папок</div>`
           + folders.map((f) => row(esc(f), "показывать задачи из этой папки", toggle(`folder:${f}`, !(prefs.excludedFolders ?? []).includes(f)))).join("")
           + note(isMac ? "" : "для календаря windows и outlook сохрани файл .ics и открой его");
       case "dictation": {
         // Как DictationPage на маке: хоткей, язык, вставка, длина, модели строками, спикеры.
+        const microphoneDescription = !microphoneAccess
+          ? errors.has("microphone") ? "не удалось проверить системное разрешение" : "проверяем системное разрешение…"
+          : microphoneAccess.access === "system" ? "доступом управляют параметры конфиденциальности Windows"
+          : microphoneAccess.access === "authorized" ? "можно записывать речь для распознавания"
+          : microphoneAccess.access === "denied" || microphoneAccess.access === "restricted" ? "разреши доступ в системных настройках Mac"
+          : microphoneAccess.access === "not-determined" ? "разреши приложению записывать речь"
+          : "не удалось проверить системное разрешение";
+        const microphoneAction = !microphoneAccess
+          ? later(errors.has("microphone") ? "повторить проверку" : "проверяем…")
+          : microphoneAccess.access === "system" ? pill("microphone-access", "открыть настройки")
+          : microphoneAccess.access === "authorized" ? granted("доступ есть")
+          : pill("microphone-access", microphoneAccess.access === "denied" || microphoneAccess.access === "restricted" ? "открыть настройки" : "дать доступ");
         const mac = (c: string) => isMac ? c.split("+").map((k) => ({ ctrl: "⌃", alt: "⌥", shift: "⇧", super: "⌘" } as Record<string, string>)[k] ?? k).join(" ") : c.split("+").join(" + ");
         const hotkey = recording ? "…" : mac(prefs.hotkey ?? (isMac ? "alt+space" : "ctrl+alt+space"));
         const chosenModel = prefs.speechModel ?? "gigaam-v3-punct";
@@ -178,7 +204,8 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
           return row(title, `${kind}${m ? `, ${size}` : ""}${m?.installed ? " · скачано" : ""}`, status);
         };
         const len = (m: number) => m === 0 ? "без предела" : `до ${m} мин`;
-        return row("горячая клавиша", recording ? "нажми сочетание или esc" : "надиктовка из любого приложения",
+        return (host.backend.inTauri ? row("микрофон", microphoneDescription, microphoneAction) : "")
+          + row("горячая клавиша", recording ? "нажми сочетание или esc" : "надиктовка из любого приложения",
             `<kbd class="keycap${recording ? " recording" : ""}">${hotkey}</kbd>${host.backend.inTauri ? `<button class="quiet-pill" data-set="hotkey">${recording ? "отмена" : "изменить"}</button>` : ""}`)
           + row("язык речи", "на каком языке говоришь", choice("language", prefs.language ?? "ru", [["auto", "определять сам"], ["ru", "русский"], ["en", "английский"], ["uk", "украинский"], ["de", "немецкий"], ["fr", "французский"], ["es", "испанский"]]))
           + row("вставлять в поле", "вставит в активное поле и оставит в буфере", host.backend.inTauri ? toggle("paste", prefs.paste ?? false) : later())
@@ -227,6 +254,18 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b) return;
     if (b.dataset.set === "retry") { if (!pending.size) loadData(); return; }
+    if (b.dataset.set === "calendar-access") {
+      await invoke("cal_request").catch(() => {});
+      calendarAccess = await invoke<typeof calendarAccess>("cal_state").catch(() => calendarAccess);
+      render();
+      return;
+    }
+    if (b.dataset.set === "microphone-access") {
+      await invoke("microphone_request").catch(() => {});
+      microphoneAccess = await invoke<typeof microphoneAccess>("microphone_state").catch(() => microphoneAccess);
+      render();
+      return;
+    }
     if (!prefsReady) return;
     if (b.dataset.toggle?.startsWith("folder:")) {
       const f = b.dataset.toggle.slice(7);

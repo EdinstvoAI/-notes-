@@ -4,6 +4,7 @@
 pub mod auth;
 pub mod autostart;
 pub mod calendar;
+pub mod microphone;
 pub mod clipboard;
 pub mod files;
 pub mod paste;
