@@ -5,14 +5,14 @@ import { attachGlass, type GlassOptions } from "@edinstvo/glass";
 const selector = [
   ".topbar .group", ".crumb", ".search-panel", ".menu", ".cal-draft",
   ".unlock-sheet", ".pin-card", ".toast", ".board-card", ".hover-hint", ".tray",
-  ".cal-modes", ".new-task", ".outline-pill", ".board-dock-group",
+  ".cal-modes", ".cal-today", ".new-task", ".outline-pill", ".board-dock-group",
   ".board-zoom",
-  ".side-quick-btn", ".tab.active", ".row.selected", ".icon-button:not(.board-zoom .icon-button)", ".slide-thumb.active", ".slide-thumb-add",
+  ".side-quick-btn", ".tab.active", ".row.selected", ".icon-button:not(.board-zoom .icon-button)", ".slide-thumb.active", ".slide-thumb-add", ".slide-tpl-btn",
   ".pill:not(.primary-pill):not(.danger)",
 ].join(",");
 const controlSelector = [
-  ".crumb", ".cal-modes", ".new-task", ".pill", ".outline-pill", ".side-quick-btn",
-  ".tab.active", ".row.selected", ".icon-button", ".slide-thumb.active", ".slide-thumb-add",
+  ".crumb", ".cal-modes", ".cal-today", ".new-task", ".pill", ".outline-pill", ".side-quick-btn",
+  ".tab.active", ".row.selected", ".icon-button", ".slide-thumb.active", ".slide-thumb-add", ".slide-tpl-btn",
   ".board-zoom", ".board-dock-group",
 ].join(",");
 type Surface = ReturnType<typeof attachGlass>;
@@ -38,7 +38,7 @@ function options(host: HTMLElement): GlassOptions {
   // Шапка преломляет настоящие планки, лист — цвет страницы; всплывающие поверхности находят свой фон сами.
   const isHeader = host.matches(".topbar .group, .board-dock-group, .board-zoom");
   const isSheet = host.matches(".sidebar-sheet, .sheet, .unlock-sheet");
-  const isControl = host.matches(".crumb, .cal-modes, .new-task, .pill, .outline-pill, .side-quick-btn, .tab.active, .row.selected, .icon-button, .slide-thumb.active, .slide-thumb-add");
+  const isControl = host.matches(".crumb, .cal-modes, .cal-today, .new-task, .pill, .outline-pill, .side-quick-btn, .tab.active, .row.selected, .icon-button, .slide-thumb.active, .slide-thumb-add, .slide-tpl-btn");
   const isPin = host.matches(".pin-card");
   const slats = host.closest(".topbar") ? document.querySelector<HTMLCanvasElement>("#app > .slats") : null;
   return {

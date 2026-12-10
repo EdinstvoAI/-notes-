@@ -225,7 +225,13 @@ export function mountCalendar(root: HTMLElement, sidebar: HTMLElement, host: Cal
   }
 
   function renderSidebar() {
-    if (!apple?.supported) { sidebar.innerHTML = ""; return; }
+    if (!apple?.supported) {
+      const dated = tasks.filter((t) => !!t.date).length;
+      sidebar.innerHTML = `
+        <button class="row selected" style="padding-left:8px">${icon("calendar")}<span>все календари</span><small class="count">${dated}</small></button>
+        <button class="row" style="padding-left:8px">${icon("task")}<span>задачи из заметок</span><small class="count">${dated}</small></button>`;
+      return;
+    }
     const off = hidden(), tasksCal = pref("tasksCalendar") ?? calendars.find((c) => c.main)?.id;
     sidebar.innerHTML = calendars.map((c) => `<button class="row cal-list${off.has(c.id) ? " off" : ""}" data-calendar="${esc(c.id)}" style="--ev:${c.color}">
       <i class="cal-check"></i><span>${esc(c.title)}</span>${c.id === tasksCal ? `<small class="count">задачи</small>` : `<small class="cal-here" data-tasks-here="${esc(c.id)}">задачи сюда</small>`}</button>`).join("")

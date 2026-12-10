@@ -54,7 +54,7 @@ const choice = (key: string, value: string | number, options: [string | number, 
   const label = options.find(([v]) => v === value)?.[1] ?? String(value);
   return `<button class="pill" data-menu="${key}" data-label="${label}">изменить</button>`;
 };
-const granted = (text: string) => `<span class="granted">${icon("taskDone")}${text}</span>`;
+const granted = (text: string) => `<span class="granted"><span>${text}</span>${icon("check")}</span>`;
 const later = (text = "переезжает с мака") => `<span class="later">${text}</span>`;
 const note = (text: string) => `<p class="setting-note">${text}</p>`;
 

@@ -58,6 +58,12 @@ export async function addFiles(paths: string[]) {
 
 export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: VideoHost) {
   if (!host.inTauri) {
+    const emptyFilters: [string, string, "video" | "taskDone"][] = [
+      ["all", "все расшифровки", "video"], ["working", "в работе", "video"],
+      ["queued", "в очереди", "video"], ["done", "готово", "taskDone"],
+    ];
+    sidebar.innerHTML = emptyFilters.map(([f, title, g]) =>
+      `<button class="row${f === "all" ? " selected" : ""}" style="padding-left:8px">${icon(g)}<span>${title}</span><small class="count">0</small></button>`).join("");
     root.innerHTML = `<div class="placeholder"><h1>видео</h1><p>Расшифровка работает в окне приложения: в браузере нет модели.</p></div>`;
     return;
   }

@@ -88,7 +88,7 @@ export function mountTasks(root: HTMLElement, sidebar: HTMLElement, host: TasksH
       ${t.urgent ? `<b class="urgent" title="срочно">!!</b>` : ""}
       <button class="task-title" data-open="${i}">${esc(t.title)}</button>
       <small class="task-note">${esc(path)}</small>
-      <small class="task-when${t.date ? " dated" : ""}">${when(t)}</small>
+      <small class="task-when${t.date ? " dated" : ""}">${when(t)}${t.date && !t.done ? icon("calendar", 12) : ""}</small>
     </div>`;
   }
 

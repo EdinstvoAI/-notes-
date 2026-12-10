@@ -373,7 +373,7 @@ function renderActions() {
   const buttons: [Glyph, string, string][] =
     state.section === "notes" ? [["microphone", "надиктовать", "dictate"], ["file", "новая заметка из шаблона", "templates"], ["newNote", "новая заметка", "new-note"]]
     : state.section === "tasks" ? [["microphone", "надиктовать", "dictate"], ["plus", "новая задача", "new-task"]]
-    : state.section === "video" ? [["plus", "добавить видео или аудио", "add-video"]]
+    : state.section === "video" && backend.inTauri ? [["plus", "добавить видео или аудио", "add-video"]]
     : [];
   if (state.section === "notes" && state.selection.kind === "note" && prefs.intelligence && intelligenceReady) buttons.unshift(["spark", "кратко", "summary"]);
   actions.innerHTML = buttons.map(([g, help, act]) =>

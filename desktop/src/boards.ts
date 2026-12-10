@@ -338,7 +338,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
             <button class="dock-tool-art sticky-art${tool === "sticky" ? " active" : ""}" data-tool="sticky" title="стикер (S)">${TOOL_ART.sticky}</button>
           </div>
           <div class="board-dock-group">
-            <button class="dock-btn${tool === "shape" ? " active" : ""}" data-tool="shape" title="фигура (R)">${icon("shape")}</button>
+            <button class="dock-btn${tool === "shape" ? " active" : ""}" data-tool="shape" title="фигура (R)">${icon("shape", 18)}</button>
             <button class="dock-btn${tool === "text" ? " active" : ""}" data-tool="text" title="текст (T)">${icon("text")}</button>
           </div>
           <div class="board-dock-group">
