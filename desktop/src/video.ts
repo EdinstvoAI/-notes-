@@ -38,12 +38,17 @@ function animateZone() {
   let on = 0, target = 0;
   zone.addEventListener("pointerenter", () => (target = 1));
   zone.addEventListener("pointerleave", () => (target = 0));
-  const start = performance.now();
+  let last = performance.now();
+  let phase = 0;
   const dark = () => document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
   const frame = (now: number) => {
     if (!canvas.isConnected) return;
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
     on += (target - on) * 0.08;
-    draw({ t: (now - start) / 1000, on, dark: dark() ? 1 : 0, scale: devicePixelRatio || 1 });
+    // Интегрируем фазу по dt, чтобы при наведении (изменении скорости) не было скачка фазы t * speed.
+    phase += dt * (0.25 + on * 0.35);
+    draw({ t: phase, on, dark: dark() ? 1 : 0, scale: devicePixelRatio || 1 });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

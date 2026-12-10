@@ -63,6 +63,7 @@ export async function mountSafe(root: HTMLElement, sidebar: HTMLElement, host: S
   const touch = () => (st.lastUse = Date.now());
 
   async function load() {
+    if (!root.isConnected) return;
     if (!host.inTauri) {
       state = { exists: false, remembered: false, unlocked: false, hello: false };
       st.items = [];
@@ -70,7 +71,9 @@ export async function mountSafe(root: HTMLElement, sidebar: HTMLElement, host: S
       return;
     }
     state = await invoke<State>("safe_state");
+    if (!root.isConnected) return;
     st.items = state.unlocked ? await invoke<Item[]>("safe_items") : [];
+    if (!root.isConnected) return;
     if (state.unlocked) await codes();
     paint();
   }
@@ -131,6 +134,7 @@ export async function mountSafe(root: HTMLElement, sidebar: HTMLElement, host: S
   }
 
   function paint() {
+    if (!root.isConnected) return;
     const counts = (k: Kind) => st.items.filter((i) => i.kind === k).length;
     sidebar.innerHTML = state.unlocked ? KINDS.map(([k, t, g]) => `<button class="row${st.kind === k ? " selected" : ""}" style="padding-left:8px" data-kind="${k}">
         ${icon(g)}<span>${t}</span><small class="count">${counts(k)}</small></button>`).join("")
@@ -200,6 +204,7 @@ export async function mountSafe(root: HTMLElement, sidebar: HTMLElement, host: S
         return;
       }
     } catch (e) { st.error = String(e); }
+    if (!root.isConnected) return;
     await load();
     if (st.error && a !== "pick") paint();
   }

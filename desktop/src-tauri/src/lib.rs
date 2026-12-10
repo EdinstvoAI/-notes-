@@ -838,7 +838,10 @@ fn set_app_icon(dark: bool, window: tauri::WebviewWindow) -> Result<(), String> 
 #[tauri::command]
 fn set_tray_icon(png: Vec<u8>, app: tauri::AppHandle) -> Result<(), String> {
     let tray = app.tray_by_id("notes").ok_or("нет значка")?;
-    tray.set_icon(Some(tauri::image::Image::from_bytes(&png).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())
+    tray.set_icon(Some(tauri::image::Image::from_bytes(&png).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    let _ = tray.set_icon_as_template(true);
+    Ok(())
 }
 
 /// «открыть <notes>» из панели трея.
