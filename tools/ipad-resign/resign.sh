@@ -97,7 +97,7 @@ ABS_OUT="$(cd "$(dirname "$OUTPUT")" && pwd)/$(basename "$OUTPUT")"
 echo "Готово: $ABS_OUT"
 
 if [[ "$INSTALL" -eq 1 ]]; then
-  DEVICE="$(xcrun devicectl list devices | awk '/iPad/ && /available/ {print $2; exit}')"
+  DEVICE="$(xcrun devicectl list devices | grep -i 'ipad' | grep -i 'available' | grep -Eo '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}' | head -n 1 || true)"
   if [[ -z "$DEVICE" ]]; then
     echo "Подключённый iPad не найден. Подключи кабелем и разблокируй экран." >&2
     exit 1
