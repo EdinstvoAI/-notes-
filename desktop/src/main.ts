@@ -13,6 +13,7 @@ import { drawSlats, startLaunchScene } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
 import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
 import { closeSearch, openSearch, searchShown } from "./search";
+import { isSectionEnabled, normalizeDisabledSections } from "./sections";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
 import type { WidgetDef } from "./widgets";
@@ -199,7 +200,14 @@ function renderNav() {
       ${icon(s.glyph)}<span>${s.title}</span>
     </button>`).join("");
   }
-  nav.querySelectorAll<HTMLElement>(".section").forEach((b) => b.classList.toggle("active", b.dataset.section === state.section));
+  const disabled = new Set(normalizeDisabledSections(prefs.disabledSections));
+  nav.querySelectorAll<HTMLElement>(".section").forEach((b) => {
+    const id = b.dataset.section ?? "";
+    const off = disabled.has(id);
+    b.hidden = off;
+    b.style.display = off ? "none" : "";
+    b.classList.toggle("active", !off && id === state.section);
+  });
   revealLabels();
 }
 
@@ -812,6 +820,11 @@ function applyPrefs(next: Prefs) {
   root.style.setProperty("--note-size", `${next.textSize ?? 15}px`);
   root.style.setProperty("--note-grow", `${(next.textSize ?? 15) - 15}px`);
   document.querySelectorAll<HTMLElement>(".note-text").forEach((e) => (e.spellcheck = next.spellcheck ?? true));
+  if (!isSectionEnabled(state.section, next.disabledSections)) {
+    state.section = "notes";
+    lastKey = "";
+  }
+  renderNav();
   paintSlats();
 }
 
@@ -1075,6 +1088,10 @@ window.addEventListener("keydown", (e) => {
 
 // ——— старт ———
 async function openVideo(id: string) {
+  if (!isSectionEnabled("video", prefs.disabledSections)) {
+    toast("раздел «видео» выключен в настройках");
+    return;
+  }
   const { selectVideo } = await import("./video");
   selectVideo(id);
   state.section = "video";

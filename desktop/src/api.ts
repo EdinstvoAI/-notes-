@@ -45,6 +45,8 @@ export interface Prefs {
   mcpHiddenFolders?: string[];
   /** Сейф закрывается сам без дела через столько секунд; 0 — никогда (по умолчанию 300). */
   safeLockSeconds?: number;
+  /** Отключённые опциональные разделы в шапке (#72). Файлы не удаляются. */
+  disabledSections?: string[];
 }
 
 export interface GithubStatus { signed_in: boolean; remote: string | null; unpushed: boolean }
