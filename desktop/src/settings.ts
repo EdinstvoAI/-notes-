@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Api, Prefs } from "./api";
 import { icon, type Glyph } from "./icons";
-import { OPTIONAL_SECTIONS, normalizeDisabledSections } from "./sections";
+import { createCustomSectionTemplate, CUSTOM_SECTIONS_ROOT, OPTIONAL_SECTIONS, normalizeDisabledSections } from "./sections";
 import { choosePin, lockApi, type LockState } from "./lock";
 import { os, hello } from "./platform";
 import { blurIn } from "./motion";
@@ -135,7 +135,8 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
           + (intelligence.supported ? row("apple intelligence", intelligence.reason ?? "кратко для заметок, на этом mac", intelligence.reason ? "" : toggle("intelligence", prefs.intelligence ?? false)) : "")
           + `<div class="caption-line">разделы приложения</div>`
           + OPTIONAL_SECTIONS.map((sec) => row(sec.title, sec.description, toggle(`section:${sec.id}`, !disabled.has(sec.id)))).join("")
-          + note("отключение скрывает раздел из шапки, файлы в хранилище не удаляются; заметки, календарь и настройки всегда доступны")
+          + row("подключаемые разделы", "внешние разделы из папки «разделы/» загружаются по требованию и не увеличивают бандл", pill("custom-section", "+ подключить"))
+          + note("встроенные опциональные разделы вынесены в ленивые чанки (грузится только открытый); отключение скрывает раздел без удаления файлов")
           + note(os("настройки хранятся на этом компьютере, в заметки не попадают", "настройки хранятся на этом mac, в заметки не попадают"));
       }
       case "sync": {
@@ -426,6 +427,13 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
     } else if (b.dataset.set === "templates") {
       await host.ensureFolder("шаблоны");
       if (host.backend.inTauri) await host.backend.reveal("шаблоны");
+    } else if (b.dataset.set === "custom-section") {
+      const name = window.prompt("Название нового подключаемого раздела:", "трекер")?.trim();
+      if (!name) return;
+      await host.ensureFolder(CUSTOM_SECTIONS_ROOT);
+      const created = await host.backend.create(CUSTOM_SECTIONS_ROOT, name);
+      await host.backend.write(created, createCustomSectionTemplate(name));
+      if (host.backend.inTauri) await host.backend.reveal(CUSTOM_SECTIONS_ROOT);
     } else if (b.dataset.set === "ics") {
       if (await host.backend.exportIcs()) { b.textContent = "сохранено"; setTimeout(() => (b.textContent = "сохранить .ics"), 1600); }
     }
