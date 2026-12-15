@@ -1139,6 +1139,14 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— LaTeX-математика (#56), параметрика (#51), сравнение фото (#53), виджеты (#55), таблицы слайдов (#54) и PDF (#50) ——— */
 .note-quick-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; opacity: .55; transition: opacity .2s var(--smooth); }
+.tag-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
+  font-size: 11px; background: rgba(229, 77, 51, 0.12); color: var(--coral); cursor: pointer; }
+.tag-chip.on { background: var(--coral); color: #fff; }
+.tag-chip .tag-x { border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; line-height: 1; opacity: 0.75; padding: 0 1px; }
+.tag-chip .tag-x:hover { opacity: 1; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.card-tags span { font-size: 10px; color: var(--coral); opacity: 0.85; }
 .note:hover .note-quick-bar, .note-quick-bar:focus-within { opacity: 1; }
 .note-qbtn { height: 24px; padding: 0 9px; border-radius: 12px; font-size: 11px; color: var(--gray); background: rgba(var(--fg), 0.04); transition: background-color .18s, color .18s; }
 .note-qbtn:hover { background: rgba(var(--fg), 0.08); color: var(--ink); }

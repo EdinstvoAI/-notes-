@@ -45,6 +45,8 @@ export interface Prefs {
   mcpHiddenFolders?: string[];
   /** Сейф закрывается сам без дела через столько секунд; 0 — никогда (по умолчанию 300). */
   safeLockSeconds?: number;
+  /** Теги папок: путь папки → список нормализованных тегов (#74). */
+  folderTags?: Record<string, string[]>;
 }
 
 export interface GithubStatus { signed_in: boolean; remote: string | null; unpushed: boolean }

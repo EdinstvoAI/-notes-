@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { parseNoteTags, setNoteTags, renameTagInMarkdown, remapFolderTags } from "../src/tags.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,21 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("tags system stores explicit note tags only (no auto-tags) and remaps moved folder tags (#74)", () => {
+  const md = "# Заметка\nТекст про #учёба и #проект — автотеги не должны появляться.";
+  assert.deepEqual(parseNoteTags(md), []);
+
+  const withFm = setNoteTags(md, ["учёба", "важное"]);
+  assert.match(withFm, /^---\ntags: \[учёба, важное\]\n---/);
+  assert.deepEqual(parseNoteTags(withFm), ["учёба", "важное"]);
+
+  const renamed = renameTagInMarkdown(withFm, "учёба", "курс");
+  assert.deepEqual(parseNoteTags(renamed), ["курс", "важное"]);
+  assert.match(renamed, /#учёба/); // текст заметки не трогается
+
+  const remapped = remapFolderTags({ "Проекты": ["работа"], "Проекты/Дизайн": ["ui"] }, "Проекты", "Архив/Проекты");
+  assert.deepEqual(remapped["Архив/Проекты"], ["работа"]);
+  assert.deepEqual(remapped["Архив/Проекты/Дизайн"], ["ui"]);
 });
