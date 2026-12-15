@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { normalizeDisabledSections, isSectionEnabled, parseCustomSectionManifest, createCustomSectionTemplate } from "../src/sections.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,18 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("normalizeDisabledSections protects notes/calendar/settings and parses custom lazy sections (#72)", () => {
+  const res = normalizeDisabledSections(["tasks", "calendar", "notes", "settings", "video", "tasks", "unknown"]);
+  assert.deepEqual(res, ["tasks", "video"]);
+  assert.equal(isSectionEnabled("calendar", res), true);
+  assert.equal(isSectionEnabled("notes", res), true);
+  assert.equal(isSectionEnabled("tasks", res), false);
+  assert.equal(isSectionEnabled("boards", res), true);
+
+  const tpl = createCustomSectionTemplate("Трекер");
+  const manifest = parseCustomSectionManifest(tpl, "разделы/Трекер.md");
+  assert.equal(manifest.title, "Трекер");
+  assert.match(manifest.code, /n-card/);
 });
