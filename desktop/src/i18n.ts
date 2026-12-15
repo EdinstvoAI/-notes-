@@ -38,6 +38,7 @@ const patterns: [RegExp, Repl, Repl][] = [
   [/^связь · (.+)$/, "link · $1", "veza · $1"],
   [/^схема · (.+)$/, "diagram · $1", "dijagram · $1"],
   [/^виджет · (.+)$/, "widget · $1", "vidžet · $1"],
+  [/^имя «(.+)» зарезервировано для системного раздела — выберите другое$/, "name “$1” is reserved for a system section — choose another", "ime «$1» je rezervisano za sistemski odeljak — izaberi drugo"],
 ];
 let lang: Lang = "ru";
 const USER = ".note-text, .note-title, .transcript, .task-title, .task-note, [data-note], [data-folder], [data-file], .card, .note-row, .tab, .result-head, .snippet, .device-code, input, textarea";
