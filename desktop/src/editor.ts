@@ -5,6 +5,7 @@
 
 import { renderLatexMath } from "./math.ts";
 import { evaluateDocumentParams, evaluateFormula, formatValue, type ParamContext } from "./params.ts";
+import { parseLinkTarget, resolveEmbed } from "./links.ts";
 import { buildWidgetIframeDoc, type WidgetDef } from "./widgets.ts";
 
 const lineClass = (line: string) => {
@@ -42,6 +43,11 @@ function inlineHTML(raw: string, params?: ParamContext): string {
           : `<span class="md-delim">${full}</span><span class="param-err" contenteditable="false" title="${escape(ev.error)}">!</span>`;
       });
     }
+    s = s.replace(/\[\[([^\]]+)\]\]/g, (_m, raw: string) => {
+      const target = parseLinkTarget(raw);
+      const label = raw.includes("|") ? raw.split("|")[1].trim() : raw.trim();
+      return `<a class="md-wikilink" href="#" data-wikilink="${escape(target.path)}"><span class="md-delim">[[</span>${escape(label)}<span class="md-delim">]]</span></a>`;
+    });
     s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<span class="md-delim">**</span><strong>$1</strong><span class="md-delim">**</span>');
     s = s.replace(/~~([^~\n]+?)~~/g, '<span class="md-delim">~~</span><del>$1</del><span class="md-delim">~~</span>');
     s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<span class="md-delim">*</span><em>$2</em><span class="md-delim">*</span>');
@@ -145,6 +151,28 @@ function imageBlockHTML(alt: string, src: string, fullSource: string): string {
 
 let widgetResolver: ((name: string) => WidgetDef | undefined) | null = null;
 export function setWidgetResolver(fn: (name: string) => WidgetDef | undefined) { widgetResolver = fn; }
+
+let linkResolver: ((path: string) => string | undefined) | null = null;
+export function setLinkResolver(fn: (path: string) => string | undefined) { linkResolver = fn; }
+
+function embedBlockHTML(rawTarget: string, fullSource: string, depth: number): string {
+  if (depth > 2) return errorBlockHTML("Связанный фрагмент", `превышена глубина вложенности: ${rawTarget}`, fullSource);
+  const res = resolveEmbed(rawTarget, (p) => linkResolver?.(p));
+  if (!res.ok) {
+    return errorBlockHTML("Связанный фрагмент", res.error ?? "не удалось загрузить источник", fullSource);
+  }
+  const inner = renderBlocks(res.content ?? "", depth + 1);
+  return `<div class="md-block md-embed-block" contenteditable="false" data-source="${escape(fullSource)}" data-embed-path="${escape(res.target.path)}">
+    <div class="md-block-bar">
+      <span>связь · ${escape(res.target.raw)}</span>
+      <div class="md-widget-tools">
+        <button class="md-mini-btn" data-embed-open="${escape(res.target.path)}">открыть источник</button>
+        <button class="md-mini-btn" data-raw-edit>код</button>
+      </div>
+    </div>
+    <div class="md-embed-body">${inner}</div>
+  </div>`;
+}
 
 function widgetInstanceHTML(bodyLines: string[], fullSource: string, idx: number): string {
   const raw = bodyLines.join("\n");
@@ -408,14 +436,20 @@ function errorBlockHTML(kind: string, reason: string, fullSource: string): strin
   return `<div class="md-block md-block-error" contenteditable="false" data-source="${escape(fullSource)}" title="Нажми, чтобы исправить исходник"><div class="md-error-head">${escape(kind)}: ${escape(reason)}</div><pre>${escape(fullSource)}</pre></div>`;
 }
 
-/** Разбивает Markdown на обычные строки и отрендеренные блоки (таблицы, HTML-виджеты, Mermaid, LaTeX, параметры, сравнение, виджеты). */
-function renderBlocks(text: string): string {
+/** Разбивает Markdown на обычные строки и отрендеренные блоки (таблицы, HTML-виджеты, Mermaid, LaTeX, параметры, сравнение, виджеты, связанные фрагменты). */
+function renderBlocks(text: string, depth = 0): string {
   const params = evaluateDocumentParams(text);
   const lines = text.split("\n");
   const out: string[] = [];
   let widgetIdx = 0;
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
+    // Связанный экземпляр фрагмента ![[путь/заметка^block-id]] (#52)
+    const emb = /^!\[\[([^\]]+)\]\]$/.exec(trimmed);
+    if (emb) {
+      out.push(embedBlockHTML(emb[1], lines[i], depth));
+      continue;
+    }
     // Блочная математика $$ ... $$
     if (trimmed.startsWith("$$")) {
       if (trimmed.endsWith("$$") && trimmed.length > 4) {

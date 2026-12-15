@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { editorHTML, renderMermaidSVG, setLinkResolver } from "../src/editor.ts";
+import { resolveEmbed, findBacklinks } from "../src/links.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,47 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("linked fragments resolve ^block-id (text & table), update live, handle deleted source & cycles (#52)", () => {
+  const store = new Map([
+    ["источник.md", "# Документ\n\nВажный абзац ^p1\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n^tbl1"],
+    ["цикл-а.md", "![[цикл-б]]"],
+    ["цикл-б.md", "![[цикл-а]]"],
+  ]);
+  const reader = (p) => store.get(p);
+
+  // Абзац по ^block-id
+  const p1 = resolveEmbed("источник^p1", reader);
+  assert.equal(p1.ok, true);
+  assert.equal(p1.content, "Важный абзац");
+
+  // Таблица по ^block-id
+  const tbl = resolveEmbed("источник^tbl1", reader);
+  assert.equal(tbl.ok, true);
+  assert.match(tbl.content, /\| 1 \| 2 \|/);
+
+  // Рендер связанного экземпляра и автообновление при изменении источника
+  setLinkResolver(reader);
+  const h1 = editorHTML("Смотри [[источник]]\n\n![[источник^p1]]");
+  assert.match(h1, /class="md-wikilink"/);
+  assert.match(h1, /class="md-block md-embed-block"/);
+  assert.match(h1, /Важный абзац/);
+
+  store.set("источник.md", "# Документ\n\nОбновлённый абзац ^p1");
+  const h2 = editorHTML("![[источник^p1]]");
+  assert.match(h2, /Обновлённый абзац/);
+
+  // Удалённый источник и циклическая ссылка
+  const missing = resolveEmbed("удалено^x", reader);
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /не найден/);
+
+  const cyc = resolveEmbed("цикл-а", reader);
+  assert.equal(cyc.ok, false);
+  assert.match(cyc.error, /циклическая ссылка/);
+
+  // Обратные ссылки
+  const back = findBacklinks("источник.md", [{ path: "отчёт.md", text: "[[источник]] и ![[источник^p1]]" }]);
+  assert.equal(back.length, 2);
 });

@@ -11,7 +11,8 @@ export type { Note };
 import { icon, type Glyph } from "./icons";
 import { drawSlats, startLaunchScene } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
-import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
+import { bindMarkdown, editorHTML, setLinkResolver, setWidgetResolver } from "./editor";
+import { parseLinkTarget } from "./links";
 import { closeSearch, openSearch, searchShown } from "./search";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
@@ -589,6 +590,7 @@ function bindEditor() {
   bindMarkdown(editor, (text) => {
     state.text = text;
     const path = state.selection.path;
+    noteTextCache.set(path, text);
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
       saveTimer = 0;
@@ -647,8 +649,38 @@ function closeTab(path: string) {
   else { state.selection = { kind: "folder", path: path.split("/").slice(0, -1).join("/") }; render(); }
 }
 
+const noteTextCache = new Map<string, string>();
+setLinkResolver((path) => {
+  const exact = noteTextCache.get(path);
+  if (exact !== undefined) return exact;
+  const lower = path.toLowerCase();
+  for (const [k, v] of noteTextCache.entries()) {
+    if (k.toLowerCase() === lower || k.toLowerCase().endsWith(`/${lower}`)) return v;
+  }
+  return undefined;
+});
+
+async function preloadEmbedSources(markdown: string) {
+  const re = /^!\[\[([^\]]+)\]\]$/gm;
+  const targets = new Set<string>();
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(markdown))) {
+    const p = parseLinkTarget(m[1]).path;
+    if (p && !noteTextCache.has(p)) targets.add(p);
+  }
+  if (!targets.size) return;
+  await Promise.all([...targets].map(async (p) => {
+    try {
+      const txt = await backend.read(p);
+      noteTextCache.set(p, txt);
+    } catch { /* удалённый или отсутствующий источник — покажет ошибку в блоке */ }
+  }));
+}
+
 async function openNote(path: string) {
   state.text = await backend.read(path);
+  noteTextCache.set(path, state.text);
+  await preloadEmbedSources(state.text);
   state.saved = (findNote(path)?.modified ?? Date.now() / 1000) * 1000;
   state.selection = { kind: "note", path };
   state.section = "notes";
@@ -663,6 +695,19 @@ function findNote(path: string, node = state.tree): Note | null {
 
 // ——— клики ———
 app.addEventListener("click", async (e) => {
+  const linkEl = (e.target as HTMLElement).closest<HTMLElement>("[data-wikilink], [data-embed-open]");
+  if (linkEl) {
+    e.preventDefault();
+    const targetPath = linkEl.dataset.wikilink ?? linkEl.dataset.embedOpen ?? "";
+    if (targetPath) {
+      try {
+        await openNote(targetPath);
+      } catch {
+        toast(`документ не найден: ${targetPath}`);
+      }
+    }
+    return;
+  }
   const el = (e.target as HTMLElement).closest<HTMLElement>("button");
   const tab = (e.target as HTMLElement).closest<HTMLElement>(".tab");
   if (el?.dataset.close) { closeTab(el.dataset.close); return; }
