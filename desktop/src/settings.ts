@@ -9,8 +9,9 @@ import { choosePin, lockApi, type LockState } from "./lock";
 import { os, hello } from "./platform";
 import { blurIn } from "./motion";
 import { showMenu } from "./menu";
+import { APP_LINKS, APP_VERSION, checkForUpdates, formatAssetSize, type UpdateCheckResult } from "./updates";
 
-type Page = "general" | "sync" | "search" | "templates" | "calendar" | "dictation" | "lock";
+type Page = "general" | "sync" | "search" | "templates" | "calendar" | "dictation" | "lock" | "about";
 // Порядок, подписи и значки — как NotesModel.SettingsPage и subtitle(_:) на маке.
 const PAGES: [Page, string, string, Glyph][] = [
   ["general", "общие", "как выглядит и запускается", "settings"],
@@ -20,6 +21,7 @@ const PAGES: [Page, string, string, Glyph][] = [
   ["lock", "вход", os("пинкод и windows hello", "пинкод и touch id"), "check"],
   ["calendar", "календарь", "задачи со сроком попадают в календарь", "calendar"],
   ["templates", "шаблоны", "шаблоны и заметка на каждый день", "file"],
+  ["about", "о приложении", "версия, обновления и ссылки", "spark"],
 ];
 
 export interface SettingsHost {
@@ -83,6 +85,18 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
   let intelligence: { supported: boolean; reason: string | null } = { supported: false, reason: null };
   let calendarAccess: { supported: boolean; access: string } | null = null;
   let microphoneAccess: { supported: boolean; access: string } | null = null;
+  let updateState: UpdateCheckResult | null = null;
+  let checkingUpdates = false;
+  const runUpdateCheck = (force = false) => {
+    if (checkingUpdates) return;
+    checkingUpdates = true;
+    render();
+    void checkForUpdates({ force }).then((res) => {
+      updateState = res;
+      checkingUpdates = false;
+      if (root.isConnected) render();
+    });
+  };
   let renderFrame = 0;
   function update() {
     renderFrame ||= requestAnimationFrame(() => {
@@ -159,6 +173,33 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
         return row("папка шаблонов", templateCount ? `${templateCount} ${templateCount % 10 === 1 && templateCount % 100 !== 11 ? "шаблон" : [2, 3, 4].includes(templateCount % 10) && ![12, 13, 14].includes(templateCount % 100) ? "шаблона" : "шаблонов"}` : "пока пусто, добавь сюда файлы .md", pill("templates", "открыть"))
           + note("внутри шаблона подставятся {{дата}}, {{время}} и {{название}}")
           + row("заметка на каждый день", "создавать при запуске в «дневник» из шаблона «день»", toggle("daily", prefs.daily ?? false));
+      case "about": {
+        const statusDesc = checkingUpdates
+          ? "проверяем GitHub Releases…"
+          : !updateState
+            ? "проверка обновлений через публичный GitHub Releases API"
+            : updateState.status === "available"
+              ? `доступна новая версия ${esc(updateState.latestVersion ?? "")}`
+              : updateState.status === "up-to-date"
+                ? "установлена актуальная версия"
+                : "не удалось проверить обновления";
+        const dlLabel = updateState?.asset ? `скачать${updateState.asset.sizeBytes ? ` (${formatAssetSize(updateState.asset.sizeBytes)})` : ""}` : "";
+        const statusAct = checkingUpdates
+          ? later("проверяем…")
+          : updateState?.status === "available"
+            ? `<div style="display:flex;gap:8px;align-items:center">${dlLabel ? pill("update-download", dlLabel) : ""}${pill("update-open", "посмотреть релиз")}${pill("update-check", "проверить")}</div>`
+            : pill("update-check", "проверить сейчас");
+        return row("установленная версия", "notes для " + os("Windows", "macOS"), granted(`v${esc(APP_VERSION)}`))
+          + row("обновления", statusDesc, statusAct)
+          + `<div class="caption-line">ссылки проекта</div>`
+          + row("релизы на github", "список версий и файлов установки", pill("link:releases", "открыть"))
+          + row("документация", "руководство пользователя и справка", pill("link:docs", "открыть"))
+          + row("официальный сайт", "notes.makark.ru", pill("link:site", "открыть"))
+          + row("исходный код", "репозиторий на GitHub", pill("link:repo", "открыть"))
+          + row("история изменений", "список обновлений (CHANGELOG)", pill("link:changelog", "открыть"))
+          + row("обратная связь", "сообщить об ошибке или идее", pill("link:issues", "открыть"))
+          + note("проверка обновлений не отправляет личных данных и не требует токена GitHub");
+      }
       case "calendar":
         const calendarDescription = !calendarAccess
           ? errors.has("calendar") ? "не удалось проверить системное разрешение" : "проверяем системное разрешение…"
@@ -415,12 +456,24 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       if (host.backend.inTauri) await host.backend.reveal("шаблоны");
     } else if (b.dataset.set === "ics") {
       if (await host.backend.exportIcs()) { b.textContent = "сохранено"; setTimeout(() => (b.textContent = "сохранить .ics"), 1600); }
+    } else if (b.dataset.set === "update-check") {
+      runUpdateCheck(true);
+    } else if (b.dataset.set === "update-download") {
+      const url = updateState?.asset?.downloadUrl ?? updateState?.releaseUrl ?? APP_LINKS.releases;
+      await host.backend.openGithub(url);
+    } else if (b.dataset.set === "update-open") {
+      await host.backend.openGithub(updateState?.releaseUrl ?? APP_LINKS.releases);
+    } else if (b.dataset.set?.startsWith("link:")) {
+      const key = b.dataset.set.slice(5) as keyof typeof APP_LINKS;
+      const url = APP_LINKS[key];
+      if (url) await host.backend.openGithub(url);
     }
   });
   sidebar.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-page]");
     if (!b || !root.isConnected) return;
     page = b.dataset.page as Page;
+    if (page === "about" && !updateState) runUpdateCheck(false);
     blurIn(root);
     render();
   };

@@ -1214,6 +1214,10 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .tpl-wire .w-tbl i { width: 100%; height: 6px; }
 
 /* Экспорт в PDF (#50) */
+.update-toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-radius: 16px; background: rgba(var(--sheet), 0.92); color: var(--ink); font-size: 12px;
+  border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.update-toast b { color: var(--coral); font-weight: 500; }
 .pdf-overlay { padding-top: 40px; align-items: flex-start; }
 .pdf-modal { width: min(920px, calc(100vw - 48px)); max-height: calc(100vh - 80px); border-radius: 24px; overflow: hidden;
   background: rgb(var(--bg)); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; }

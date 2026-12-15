@@ -1253,3 +1253,27 @@ async function trayIcon() {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("set_tray_icon", { png: [...new Uint8Array(await blob.arrayBuffer())] }).catch(() => {});
 }
+
+// Ненавязчивая фоновая проверка обновлений через GitHub Releases API (не блокирует запуск, #77).
+setTimeout(async () => {
+  try {
+    const { checkForUpdates, dismissVersion, isVersionDismissed, APP_LINKS } = await import("./updates");
+    const res = await checkForUpdates();
+    if (res.status !== "available" || !res.latestVersion || isVersionDismissed(res.latestVersion)) return;
+    const bar = document.createElement("div");
+    bar.className = "update-toast";
+    bar.innerHTML = `<span>Доступна новая версия <b>${esc(res.latestVersion)}</b></span>`
+      + `<button class="pill" data-upd-open>посмотреть обновление</button>`
+      + `<button class="pill" data-upd-close aria-label="закрыть">×</button>`;
+    bar.querySelector("[data-upd-open]")?.addEventListener("click", () => {
+      dismissVersion(res.latestVersion!);
+      void backend.openGithub(res.releaseUrl ?? APP_LINKS.releases);
+      bar.remove();
+    });
+    bar.querySelector("[data-upd-close]")?.addEventListener("click", () => {
+      dismissVersion(res.latestVersion!);
+      bar.remove();
+    });
+    document.body.append(bar);
+  } catch { /* сеть недоступна — не мешаем работе */ }
+}, 3500);

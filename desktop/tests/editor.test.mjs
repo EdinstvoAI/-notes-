@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { compareSemver, isSafeGithubReleaseUrl, parseReleaseResponse, selectReleaseAsset } from "../src/updates.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,39 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("GitHub Releases SemVer comparison and safety validation (#77)", () => {
+  assert.ok(compareSemver("v2.0.0", "2.0.0-rc.1") > 0);
+  assert.ok(compareSemver("2.0.10", "2.0.2") > 0);
+  assert.equal(compareSemver("v2.1.0", "2.1.0"), 0);
+  assert.ok(compareSemver("1.9.9", "2.0.0") < 0);
+
+  // Доверенный домен GitHub Releases
+  assert.equal(isSafeGithubReleaseUrl("https://github.com/EdinstvoAI/-notes-/releases/tag/v2.0.0"), true);
+  assert.equal(isSafeGithubReleaseUrl("https://evil.example/releases/tag/v2.0.0"), false);
+
+  // Пререлиз и черновик не считаются доступным стабильным обновлением
+  assert.equal(parseReleaseResponse("2.0.0-rc.1", { tag_name: "v2.0.0-rc.2", prerelease: true, draft: false }).status, "up-to-date");
+  assert.equal(parseReleaseResponse("2.0.0-rc.1", { tag_name: "v2.1.0", prerelease: false, draft: true }).status, "up-to-date");
+
+  // Стабильный релиз новее текущей версии + подбор установщика под ОС
+  const assets = [
+    { name: "notes_2.0.0_aarch64.dmg", browser_download_url: "https://github.com/EdinstvoAI/-notes-/releases/download/v2.0.0/notes_2.0.0_aarch64.dmg", size: 26214400 },
+    { name: "notes_2.0.0_x64-setup.exe", browser_download_url: "https://github.com/EdinstvoAI/-notes-/releases/download/v2.0.0/notes_2.0.0_x64-setup.exe", size: 22020096 },
+  ];
+  const avail = parseReleaseResponse("2.0.0-rc.1", {
+    tag_name: "v2.0.0",
+    prerelease: false,
+    draft: false,
+    html_url: "https://github.com/EdinstvoAI/-notes-/releases/tag/v2.0.0",
+    assets,
+  }, Date.now(), "macos");
+  assert.equal(avail.status, "available");
+  assert.equal(avail.latestVersion, "2.0.0");
+  assert.equal(avail.asset?.name, "notes_2.0.0_aarch64.dmg");
+  assert.equal(selectReleaseAsset(assets, "windows")?.name, "notes_2.0.0_x64-setup.exe");
+
+  // Некорректный ответ API даёт нейтральный статус error, а не ложное обновление
+  assert.equal(parseReleaseResponse("2.0.0", null).status, "error");
 });
