@@ -146,3 +146,76 @@ fn hidden_folder_cannot_be_bypassed_by_case_or_alias() {
     // Разрешённые заметки остаются доступны
     assert!(!call(&s, "read_note", json!({"path":"проекты/план.md"})).1);
 }
+
+/// #65: редактирование заметок с проверкой версий, переименование, управление задачами и виджетами.
+#[test]
+fn edit_note_version_conflict_tasks_and_widgets() {
+    let (_d, v) = vault();
+    let s = server(&v);
+
+    // Получаем актуальную версию заметки
+    let (info_raw, is_err) = call(&s, "note_version", json!({"path":"проекты/план.md"}));
+    assert!(!is_err);
+    let info: Value = serde_json::from_str(&info_raw).unwrap();
+    let ver = info["version"].as_str().unwrap().to_string();
+
+    // Устаревшая версия → явный конфликт без перезаписи
+    let (err_msg, conflict) = call(&s, "edit_note", json!({
+        "path": "проекты/план.md",
+        "mode": "replace_text",
+        "find": "хлеб",
+        "replace": "молоко",
+        "expected_version": "0000000000000000"
+    }));
+    assert!(conflict);
+    assert!(err_msg.contains("конфликт"));
+    assert_eq!(call(&s, "read_note", json!({"path":"проекты/план.md"})).0, "# План\nкупить хлеб");
+
+    // Точечное редактирование с верной версией
+    let (_ok_msg, is_err) = call(&s, "edit_note", json!({
+        "path": "проекты/план.md",
+        "mode": "replace_text",
+        "find": "купить хлеб",
+        "replace": "купить кофе",
+        "expected_version": ver
+    }));
+    assert!(!is_err);
+    assert_eq!(call(&s, "read_note", json!({"path":"проекты/план.md"})).0, "# План\nкупить кофе");
+
+    // Задачи: добавление, отметка выполненной, переименование, удаление с confirm
+    assert!(!call(&s, "add_task", json!({"title":"проверить отчёт","note":"проекты/план.md"})).1);
+    assert!(!call(&s, "update_task", json!({"note":"проекты/план.md","title":"проверить отчёт","done":true,"new_title":"отчёт готов"})).1);
+    assert!(call(&s, "read_note", json!({"path":"проекты/план.md"})).0.contains("- [x] отчёт готов"));
+    // Без confirm: true удаление запрещено
+    assert!(call(&s, "delete_task", json!({"note":"проекты/план.md","title":"отчёт готов"})).1);
+    assert!(!call(&s, "delete_task", json!({"note":"проекты/план.md","title":"отчёт готов","confirm":true})).1);
+    assert!(!call(&s, "read_note", json!({"path":"проекты/план.md"})).0.contains("отчёт готов"));
+
+    // Виджет: вставка и точечное обновление размеров без порчи текста заметки
+    assert!(!call(&s, "insert_widget", json!({"name":"таймер","note":"проекты/план.md","state":"{\"sec\":60}"})).1);
+    assert!(!call(&s, "update_widget_instance", json!({"name":"таймер","note":"проекты/план.md","width":520,"height":240})).1);
+    let after = call(&s, "read_note", json!({"path":"проекты/план.md"})).0;
+    assert!(after.contains("# План\nкупить кофе"));
+    assert!(after.contains("width: 520"));
+    assert!(after.contains("height: 240"));
+    assert!(after.contains("state: {\"sec\":60}"));
+
+    // Переименование заметки
+    let (ren_msg, is_err) = call(&s, "rename_note", json!({"path":"проекты/план.md","title":"новый план"}));
+    assert!(!is_err, "{ren_msg}");
+    assert!(ren_msg.contains("проекты/новый план.md"));
+
+    // В режиме read_only все новые пишущие инструменты запрещены
+    let ro = Server { vault: &v, allow_writes: false, hidden: HashSet::new(), log: None };
+    assert!(call(&ro, "edit_note", json!({"path":"проекты/новый план.md","mode":"append","text":"x"})).1);
+    assert!(call(&ro, "rename_note", json!({"path":"проекты/новый план.md","title":"другое"})).1);
+    assert!(call(&ro, "update_task", json!({"note":"проекты/новый план.md","title":"x","done":true})).1);
+    assert!(call(&ro, "delete_task", json!({"note":"проекты/новый план.md","title":"x","confirm":true})).1);
+    assert!(call(&ro, "update_widget_instance", json!({"name":"таймер","note":"проекты/новый план.md","width":400})).1);
+
+    // Закрытые папки недоступны для новых инструментов
+    let hid = Server { vault: &v, allow_writes: true, hidden: HashSet::from(["проекты".to_string()]), log: None };
+    assert!(call(&hid, "note_version", json!({"path":"проекты/новый план.md"})).1);
+    assert!(call(&hid, "edit_note", json!({"path":"проекты/новый план.md","mode":"append","text":"x"})).1);
+    assert!(call(&hid, "rename_note", json!({"path":"проекты/новый план.md","title":"x"})).1);
+}

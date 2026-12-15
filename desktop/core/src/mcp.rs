@@ -11,7 +11,27 @@ use std::path::Path;
 
 pub const MAX_READ: usize = 200_000;
 const VERSION: &str = "2025-06-18";
-const WRITE_TOOLS: [&str; 4] = ["create_note", "add_task", "create_widget", "insert_widget"];
+const WRITE_TOOLS: [&str; 9] = [
+    "create_note",
+    "edit_note",
+    "rename_note",
+    "add_task",
+    "update_task",
+    "delete_task",
+    "create_widget",
+    "insert_widget",
+    "update_widget_instance",
+];
+
+/// Стабильный FNV-1a 64-bit хэш содержимого заметки для обнаружения конфликтов редактирования (#65).
+pub fn content_version(text: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
 
 pub struct Server<'a> {
     pub vault: &'a Vault,
@@ -108,6 +128,18 @@ impl Server<'_> {
                 let text = self.vault.read(&path).map_err(|e| e.to_string())?;
                 Ok(if text.chars().count() > MAX_READ { text.chars().take(MAX_READ).collect::<String>() + "\n…(обрезано)" } else { text })
             }
+            "note_version" => {
+                let path = self.check(&need("path")?, false)?;
+                let text = self.vault.read(&path).map_err(|e| e.to_string())?;
+                let ver = content_version(&text);
+                let widgets = extract_widget_blocks(&text);
+                Ok(json!({
+                    "path": path,
+                    "version": ver,
+                    "bytes": text.len(),
+                    "widgets": widgets,
+                }).to_string())
+            }
             "create_note" => {
                 let title = need("title")?.replace('/', "-");
                 let folder = self.check(&s("folder"), true)?;
@@ -116,8 +148,74 @@ impl Server<'_> {
                 let folder = self.check(&folder, true)?;
                 // «план 2» и т. д.: существующую заметку не перезаписываем никогда.
                 let note = self.vault.create_note(&folder, &title).map_err(|e| e.to_string())?;
-                self.vault.write(&note, &s("text")).map_err(|e| e.to_string())?;
-                Ok(format!("создана {note}"))
+                let text = s("text");
+                self.vault.write(&note, &text).map_err(|e| e.to_string())?;
+                Ok(format!("создана {note} (version: {})", content_version(&text)))
+            }
+            "edit_note" => {
+                let path = self.check(&need("path")?, false)?;
+                let current = self.vault.read(&path).map_err(|e| e.to_string())?;
+                let cur_ver = content_version(&current);
+                let expected = s("expected_version");
+                if !expected.trim().is_empty() && expected.trim() != cur_ver {
+                    return Err(format!("конфликт версий: ожидалась {expected}, актуальная {cur_ver}. Прочитайте заметку заново."));
+                }
+                let mode = s("mode");
+                let mode = if mode.trim().is_empty() { "replace_text" } else { mode.trim() };
+                let updated = match mode {
+                    "overwrite" => s("text"),
+                    "append" => {
+                        let add = need("text")?;
+                        if current.trim_end().is_empty() { add } else { format!("{}\n\n{add}", current.trim_end()) }
+                    }
+                    "prepend" => {
+                        let add = need("text")?;
+                        if current.trim_start().is_empty() { add } else { format!("{add}\n\n{}", current.trim_start()) }
+                    }
+                    "replace_text" => {
+                        let find = need("find")?;
+                        let replace = s("replace");
+                        let count = current.matches(&find).count();
+                        if count == 0 {
+                            return Err("фрагмент find не найден в заметке".into());
+                        }
+                        if count > 1 && args["replace_all"].as_bool() != Some(true) {
+                            return Err(format!("фрагмент find встретился {count} раз; уточните контекст или передайте replace_all: true"));
+                        }
+                        if args["replace_all"].as_bool() == Some(true) {
+                            current.replace(&find, &replace)
+                        } else {
+                            current.replacen(&find, &replace, 1)
+                        }
+                    }
+                    other => return Err(format!("неизвестный режим mode: {other} (поддерживаются replace_text, append, prepend, overwrite)")),
+                };
+                self.vault.write(&path, &updated).map_err(|e| e.to_string())?;
+                Ok(format!("обновлена {path} (version: {})", content_version(&updated)))
+            }
+            "rename_note" => {
+                let path = self.check(&need("path")?, false)?;
+                // Убеждаемся, что заметка существует.
+                let _ = self.vault.read(&path).map_err(|e| e.to_string())?;
+                let mut current_path = path;
+                let title = s("title");
+                if !title.trim().is_empty() {
+                    let clean_title = title.trim().replace(['/', '\\'], "-");
+                    current_path = self.vault.rename(&current_path, &clean_title).map_err(|e| e.to_string())?;
+                }
+                let folder = s("folder");
+                if !folder.trim().is_empty() || args.get("folder").and_then(|v| v.as_str()) == Some("") {
+                    let target_folder = self.check(&folder, true)?;
+                    if !target_folder.is_empty() {
+                        std::fs::create_dir_all(self.vault.resolve(&target_folder).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                    }
+                    let target_folder = self.check(&target_folder, true)?;
+                    if let Some(moved) = self.vault.move_into(&current_path, &target_folder).map_err(|e| e.to_string())? {
+                        current_path = moved;
+                    }
+                }
+                let new_text = self.vault.read(&current_path).unwrap_or_default();
+                Ok(format!("переименована в {current_path} (version: {})", content_version(&new_text)))
             }
             "list_tasks" => {
                 let all = args["include_done"].as_bool() == Some(true);
@@ -144,6 +242,47 @@ impl Server<'_> {
                 let note = self.check(&note, false)?;
                 self.vault.append_task(&note, &title, date.as_deref(), time.as_deref(), None).map_err(|e| e.to_string())?;
                 Ok(format!("задача добавлена в {note}"))
+            }
+            "update_task" => {
+                let note = self.check(&need("note")?, false)?;
+                let match_title = need("title")?;
+                let found = self.vault.tasks().into_iter()
+                    .find(|(p, t)| p == &note && t.title == match_title)
+                    .ok_or_else(|| format!("задача «{match_title}» не найдена в {note}"))?;
+                let (_, mut task) = found;
+                if let Some(done) = args["done"].as_bool() {
+                    self.vault.set_done(&note, task.line, &task.raw, done).map_err(|e| e.to_string())?;
+                    // Обновляем raw после изменения чекбокса для последующих операций.
+                    if let Some((_, next)) = self.vault.tasks().into_iter().find(|(p, t)| p == &note && t.line == task.line) {
+                        task = next;
+                    }
+                }
+                let due = s("due");
+                if !due.trim().is_empty() {
+                    let (date, time) = parse_due(due.trim())
+                        .ok_or_else(|| "due: ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ".to_string())?;
+                    self.vault.set_due(&note, task.line, &task.raw, date.as_deref(), time.as_deref(), task.minutes).map_err(|e| e.to_string())?;
+                    if let Some((_, next)) = self.vault.tasks().into_iter().find(|(p, t)| p == &note && t.line == task.line) {
+                        task = next;
+                    }
+                }
+                let new_title = s("new_title");
+                if !new_title.trim().is_empty() {
+                    self.vault.set_task_title(&note, task.line, &task.raw, new_title.trim()).map_err(|e| e.to_string())?;
+                }
+                Ok(format!("задача обновлена в {note}"))
+            }
+            "delete_task" => {
+                if args["confirm"].as_bool() != Some(true) {
+                    return Err("для удаления задачи требуется явное подтверждение: confirm: true".into());
+                }
+                let note = self.check(&need("note")?, false)?;
+                let match_title = need("title")?;
+                let (_, task) = self.vault.tasks().into_iter()
+                    .find(|(p, t)| p == &note && t.title == match_title)
+                    .ok_or_else(|| format!("задача «{match_title}» не найдена в {note}"))?;
+                self.vault.delete_task(&note, task.line, &task.raw).map_err(|e| e.to_string())?;
+                Ok(format!("задача «{match_title}» удалена из {note}"))
             }
             "list_widgets" => {
                 let dir = self.check("виджеты", true)?;
@@ -182,10 +321,31 @@ impl Server<'_> {
                 let state = s("state");
                 let state_json = if state.trim().is_empty() { "{}".to_string() } else { state.trim().to_string() };
                 let existing = self.vault.read(&note).unwrap_or_default();
-                let block = format!("\n\n```widget\nid: {raw_name}\nstate: {state_json}\n```\n");
+                let mut lines = vec![format!("id: {raw_name}")];
+                if let Some(w) = args["width"].as_u64() { lines.push(format!("width: {}", w.clamp(240, 824))); }
+                if let Some(h) = args["height"].as_u64() { lines.push(format!("height: {}", h.clamp(80, 720))); }
+                lines.push(format!("state: {state_json}"));
+                let block = format!("\n\n```widget\n{}\n```\n", lines.join("\n"));
                 let updated = format!("{}{block}", existing.trim_end());
                 self.vault.write(&note, &updated).map_err(|e| e.to_string())?;
                 Ok(format!("виджет «{raw_name}» вставлен в {note}"))
+            }
+            "update_widget_instance" => {
+                let raw_name = need("name")?.replace(['/', '\\'], "-");
+                let note = self.check(&need("note")?, false)?;
+                let current = self.vault.read(&note).map_err(|e| e.to_string())?;
+                let cur_ver = content_version(&current);
+                let expected = s("expected_version");
+                if !expected.trim().is_empty() && expected.trim() != cur_ver {
+                    return Err(format!("конфликт версий: ожидалась {expected}, актуальная {cur_ver}"));
+                }
+                let width = args["width"].as_u64().map(|w| w.clamp(240, 824));
+                let height = args["height"].as_u64().map(|h| h.clamp(80, 720));
+                let state = args.get("state").and_then(|v| v.as_str()).map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+                let updated = patch_widget_block(&current, &raw_name, width, height, state.as_deref())
+                    .ok_or_else(|| format!("блок виджета «{raw_name}» не найден в {note}"))?;
+                self.vault.write(&note, &updated).map_err(|e| e.to_string())?;
+                Ok(format!("виджет «{raw_name}» обновлён в {note} (version: {})", content_version(&updated)))
             }
             _ => Err(format!("нет инструмента {name}")),
         }
@@ -238,6 +398,91 @@ fn parse_due(text: &str) -> Option<(Option<String>, Option<String>)> {
     }
 }
 
+fn extract_widget_blocks(markdown: &str) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut in_widget = false;
+    let mut cur_id = String::new();
+    let mut cur_w: Option<u64> = None;
+    let mut cur_h: Option<u64> = None;
+    for line in markdown.lines() {
+        let trimmed = line.trim();
+        if !in_widget {
+            if trimmed.eq_ignore_ascii_case("```widget") {
+                in_widget = true;
+                cur_id.clear();
+                cur_w = None;
+                cur_h = None;
+            }
+            continue;
+        }
+        if trimmed == "```" {
+            out.push(json!({ "id": cur_id, "width": cur_w, "height": cur_h }));
+            in_widget = false;
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("id:") { cur_id = rest.trim().to_string(); }
+        else if let Some(rest) = trimmed.strip_prefix("width:") { cur_w = rest.trim().parse().ok(); }
+        else if let Some(rest) = trimmed.strip_prefix("height:") { cur_h = rest.trim().parse().ok(); }
+    }
+    out
+}
+
+fn patch_widget_block(
+    markdown: &str,
+    target_id: &str,
+    width: Option<u64>,
+    height: Option<u64>,
+    state: Option<&str>,
+) -> Option<String> {
+    let lines: Vec<&str> = markdown.lines().collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    let mut patched = false;
+    while i < lines.len() {
+        if !patched && lines[i].trim().eq_ignore_ascii_case("```widget") {
+            let start = i;
+            i += 1;
+            let mut body: Vec<String> = Vec::new();
+            while i < lines.len() && lines[i].trim() != "```" {
+                body.push(lines[i].to_string());
+                i += 1;
+            }
+            let has_close = i < lines.len();
+            let block_id = body.iter().find_map(|l| l.trim().strip_prefix("id:").map(|x| x.trim().to_string())).unwrap_or_default();
+            if compare_key(&block_id) == compare_key(target_id) {
+                patched = true;
+                let mut next_body: Vec<String> = body.into_iter().filter(|l| {
+                    let t = l.trim();
+                    if width.is_some() && t.starts_with("width:") { return false; }
+                    if height.is_some() && t.starts_with("height:") { return false; }
+                    if state.is_some() && t.starts_with("state:") { return false; }
+                    true
+                }).collect();
+                if let Some(w) = width { next_body.push(format!("width: {w}")); }
+                if let Some(h) = height { next_body.push(format!("height: {h}")); }
+                if let Some(st) = state { next_body.push(format!("state: {st}")); }
+                out.push(lines[start].to_string());
+                out.extend(next_body);
+                if has_close { out.push("```".to_string()); i += 1; }
+            } else {
+                out.push(lines[start].to_string());
+                out.extend(body);
+                if has_close { out.push("```".to_string()); i += 1; }
+            }
+            continue;
+        }
+        out.push(lines[i].to_string());
+        i += 1;
+    }
+    if patched {
+        let mut joined = out.join("\n");
+        if markdown.ends_with('\n') { joined.push('\n'); }
+        Some(joined)
+    } else {
+        None
+    }
+}
+
 fn tool(name: &str, about: &str, props: &[(&str, &str)], required: &[&str], flags: &[(&str, &str)]) -> Value {
     let mut p = serde_json::Map::new();
     for (k, d) in props { p.insert((*k).into(), json!({"type": "string", "description": d})); }
@@ -250,16 +495,27 @@ pub fn tools() -> Vec<Value> {
         tool("search_notes", "Найти заметки по словам: все слова должны встретиться. Ответ — путь и отрывок.", &[("query", "слова для поиска")], &["query"], &[]),
         tool("list_notes", "Список заметок, свежие сверху.", &[("folder", "папка от корня; пусто — всё хранилище")], &[], &[]),
         tool("read_note", "Текст заметки целиком (Markdown).", &[("path", "путь к .md от корня")], &["path"], &[]),
+        tool("note_version", "Получить актуальную хэш-версию заметки и список её встроенных виджетов перед редактированием.", &[("path", "путь к .md от корня")], &["path"], &[]),
         tool("create_note", "Создать новую заметку. Существующую не перезаписывает — добавит номер к названию.",
              &[("title", "название, оно же имя файла"), ("text", "Markdown"), ("folder", "папка от корня; пусто — корень")], &["title"], &[]),
+        tool("edit_note", "Редактировать существующую заметку: replace_text (точечная замена find → replace), append, prepend или overwrite. Передайте expected_version из note_version для защиты от конфликтов.",
+             &[("path", "путь к .md от корня"), ("mode", "replace_text | append | prepend | overwrite"), ("find", "искомый фрагмент для replace_text"), ("replace", "новый фрагмент для replace_text"), ("text", "текст для append/prepend/overwrite"), ("expected_version", "ожидаемая версия из note_version")], &["path"], &[("replace_all", "заменить все вхождения в режиме replace_text")]),
+        tool("rename_note", "Переименовать заметку и/или переместить её в другую разрешённую папку.",
+             &[("path", "текущий путь к .md от корня"), ("title", "новое название без .md"), ("folder", "новая папка от корня (опционально)")], &["path"], &[]),
         tool("list_tasks", "Задачи из всех заметок (строки «- [ ]»).", &[], &[], &[("include_done", "показать и выполненные")]),
         tool("add_task", "Дописать задачу в конец заметки; заметки нет — создаст.",
              &[("title", "текст задачи"), ("note", "путь к .md от корня"), ("due", "ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ")], &["title", "note"], &[]),
+        tool("update_task", "Обновить существующую задачу в заметке: статус done, срок due и/или название new_title.",
+             &[("note", "путь к .md от корня"), ("title", "текущий текст задачи"), ("new_title", "новый текст задачи"), ("due", "ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ")], &["note", "title"], &[("done", "выполнена ли задача")]),
+        tool("delete_task", "Удалить задачу из заметки (требует confirm: true).",
+             &[("note", "путь к .md от корня"), ("title", "текст задачи")], &["note", "title"], &[("confirm", "явное подтверждение удаления (true)")]),
         tool("list_widgets", "Список сохранённых HTML-виджетов в библиотеке «виджеты/».", &[], &[], &[]),
         tool("read_widget", "Прочитать код и метаданные HTML-виджета из «виджеты/».", &[("name", "имя виджета без .md")], &["name"], &[]),
         tool("create_widget", "Создать или обновить локальный HTML-виджет в «виджеты/<name>.md» в фирменной дизайн-системе <notes>. Обязательно: 1) адаптивная вёрстка (flex/grid, без жёсткой ширины); 2) встроенные классы <notes> (.n-card, .n-row, .n-title, .n-sub, .n-muted, .n-stat, .n-input, .n-pill, .n-pill.primary, .n-badge) и CSS-переменные светлой/тёмной темы (--ink, --muted, --bg, --surface, --surface-2, --line, --edge, --accent: #e54d33, --accent-soft), не хардкодь цвета; 3) состояние храни через window.notesWidget.state / window.notesWidget.setState(obj). Сеть по умолчанию выключена.",
              &[("name", "имя виджета"), ("html", "адаптивный HTML/CSS/JS в стиле <notes> с классами .n-* и CSS-переменными темы"), ("description", "краткое описание")], &["name", "html"], &[("network", "разрешить сеть в CSP")]),
         tool("insert_widget", "Вставить экземпляр виджета блоком ```widget в конец заметки.",
              &[("name", "имя виджета"), ("note", "путь к .md от корня"), ("state", "начальный JSON состояния экземпляра")], &["name", "note"], &[]),
+        tool("update_widget_instance", "Точечно обновить размеры (width, height) и/или state встроенного виджета в заметке без изменения соседних блоков.",
+             &[("name", "имя виджета"), ("note", "путь к .md от корня"), ("state", "новый JSON состояния"), ("expected_version", "ожидаемая версия из note_version")], &["name", "note"], &[]),
     ]
 }
