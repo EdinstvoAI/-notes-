@@ -13,6 +13,7 @@ import { drawSlats, startLaunchScene } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
 import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
 import { closeSearch, openSearch, searchShown } from "./search";
+import { isEditableTarget, matchShortcut } from "./hotkeys";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
 import type { WidgetDef } from "./widgets";
@@ -1056,22 +1057,38 @@ const dragHost: DragHost = {
 };
 enableDrag(sidebar, dragHost);
 
-// Ctrl+K — поиск (на маке ⌘K), Ctrl+N — новая заметка.
+// Ctrl+K — поиск (на маке ⌘K), Ctrl+N — новая заметка, Ctrl+W — закрыть вкладку, Ctrl+Shift+E — PDF (#68).
+// Capture-фаза + проверка KeyboardEvent.code гарантируют работу на Windows (WebView2) и в русской раскладке.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && searchShown()) { closeSearch(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey
-    && !(e.target as HTMLElement).closest(".note-text, input, textarea")) { e.preventDefault(); void undo(); return; }
-  if (!(e.ctrlKey || e.metaKey)) return;
-  if (e.key.toLowerCase() === "k") { e.preventDefault(); searchShown() ? closeSearch() : openSearch(); return; }
-  if (e.shiftKey && e.key.toLowerCase() === "e" && state.section === "notes" && state.selection.kind === "note") {
+  if (e.isComposing) return;
+  const currentOs = os("windows", "macos");
+  if (e.key === "Escape" && searchShown()) { e.preventDefault(); closeSearch(); return; }
+  if (matchShortcut(e, { key: "z", mod: true, shift: false }, currentOs) && !isEditableTarget(e.target)) {
+    e.preventDefault();
+    void undo();
+    return;
+  }
+  if (matchShortcut(e, { key: "k", mod: true, shift: false }, currentOs)) {
+    e.preventDefault();
+    searchShown() ? closeSearch() : openSearch();
+    return;
+  }
+  if (matchShortcut(e, { key: "e", mod: true, shift: true }, currentOs) && state.section === "notes" && state.selection.kind === "note") {
     e.preventDefault();
     const t = state.selection.path.split("/").pop()!.replace(/\.md$/, "");
     void exportPdf({ title: t, kind: "note", markdown: state.text });
     return;
   }
-  if (e.key.toLowerCase() === "w" && state.selection.kind === "note") { e.preventDefault(); closeTab(state.selection.path); return; }
-  if (e.key.toLowerCase() === "n") { e.preventDefault(); actions.querySelector<HTMLButtonElement>('[data-act="new-note"]')?.click(); }
-});
+  if (matchShortcut(e, { key: "w", mod: true, shift: false }, currentOs) && state.selection.kind === "note") {
+    e.preventDefault();
+    closeTab(state.selection.path);
+    return;
+  }
+  if (matchShortcut(e, { key: "n", mod: true, shift: false }, currentOs)) {
+    e.preventDefault();
+    actions.querySelector<HTMLButtonElement>('[data-act="new-note"]')?.click();
+  }
+}, true);
 
 // ——— старт ———
 async function openVideo(id: string) {

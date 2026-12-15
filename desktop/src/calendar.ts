@@ -7,6 +7,7 @@
 
 import { blurIn, leaving } from "./motion";
 import type { Api, TaskRow } from "./api";
+import { isEditableTarget, matchShortcut } from "./hotkeys";
 import { icon } from "./icons";
 import { showMenu, type MenuItem } from "./menu";
 import { os } from "./platform";
@@ -543,10 +544,10 @@ export function mountCalendar(root: HTMLElement, sidebar: HTMLElement, host: Cal
   };
   root.tabIndex = -1;
   root.addEventListener("keydown", (e) => {
-    if ((e.target as HTMLElement).closest("input")) return;
+    if (isEditableTarget(e.target)) return;
     if (e.key === "ArrowLeft") { shift(-1); void render(); }
     if (e.key === "ArrowRight") { shift(1); void render(); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "t") { e.preventDefault(); view.anchor = new Date(); void render(); }
+    if (matchShortcut(e, { key: "t", mod: true, shift: false })) { e.preventDefault(); view.anchor = new Date(); void render(); }
   });
 
   void render();

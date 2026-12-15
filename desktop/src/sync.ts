@@ -156,11 +156,11 @@ export async function mountSync(root: HTMLElement, sidebar: HTMLElement, host: S
   };
   // Масштаб доски: Ctrl + колесо или Ctrl+= / Ctrl+−, шаг между станциями 36…140 (щипок на маке).
   const zoom = (k: number) => { st.step = Math.min(140, Math.max(36, st.step * k)); if (st.board) paint(); };
-  root.onwheel = (e) => { if (st.board && e.ctrlKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1); } };
+  root.onwheel = (e) => { if (st.board && (e.ctrlKey || e.metaKey)) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1); } };
   const keys = (e: KeyboardEvent) => {
     if (!root.isConnected) return document.removeEventListener("keydown", keys);
-    if (st.board && e.ctrlKey && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoom(1.25); }
-    if (st.board && e.ctrlKey && e.key === "-") { e.preventDefault(); zoom(1 / 1.25); }
+    if (st.board && (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "=" || e.key === "+" || e.code === "Equal")) { e.preventDefault(); zoom(1.25); }
+    if (st.board && (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "-" || e.code === "Minus")) { e.preventDefault(); zoom(1 / 1.25); }
   };
   document.addEventListener("keydown", keys);
 

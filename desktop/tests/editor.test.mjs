@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { matchShortcut, modHint, isEditableTarget } from "../src/hotkeys.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,21 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("matchShortcut handles Windows Ctrl, macOS Cmd, Russian layout, and ignores AltGr (#68)", () => {
+  // Windows Ctrl+K в английской и русской раскладке (e.key === "л", e.code === "KeyK")
+  assert.equal(matchShortcut({ key: "k", code: "KeyK", ctrlKey: true }, { key: "k", mod: true, shift: false }, "windows"), true);
+  assert.equal(matchShortcut({ key: "л", code: "KeyK", ctrlKey: true }, { key: "k", mod: true, shift: false }, "windows"), true);
+  // На Windows Cmd (WinKey) не должен срабатывать вместо Ctrl
+  assert.equal(matchShortcut({ key: "k", code: "KeyK", metaKey: true }, { key: "k", mod: true, shift: false }, "windows"), false);
+  // На Windows AltGr (ctrlKey + altKey) должен игнорироваться
+  assert.equal(matchShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: true }, { key: "k", mod: true, shift: false }, "windows"), false);
+  // На macOS ⌘+Shift+E работает даже в русской раскладке ("У", KeyE)
+  assert.equal(matchShortcut({ key: "У", code: "KeyE", metaKey: true, shiftKey: true }, { key: "e", mod: true, shift: true }, "macos"), true);
+  // IME-композиция игнорируется
+  assert.equal(matchShortcut({ key: "k", code: "KeyK", ctrlKey: true, isComposing: true }, { key: "k", mod: true }, "windows"), false);
+  assert.equal(modHint("windows", "k"), "Ctrl+K");
+  assert.equal(modHint("macos", "k"), "⌘K");
+  assert.equal(isEditableTarget(null), false);
 });
