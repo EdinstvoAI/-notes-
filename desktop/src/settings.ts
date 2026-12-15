@@ -10,7 +10,7 @@ import { os, hello } from "./platform";
 import { blurIn } from "./motion";
 import { showMenu } from "./menu";
 
-type Page = "general" | "sync" | "search" | "templates" | "calendar" | "dictation" | "lock";
+type Page = "general" | "sync" | "search" | "templates" | "calendar" | "dictation" | "lock" | "docs";
 // Порядок, подписи и значки — как NotesModel.SettingsPage и subtitle(_:) на маке.
 const PAGES: [Page, string, string, Glyph][] = [
   ["general", "общие", "как выглядит и запускается", "settings"],
@@ -20,6 +20,7 @@ const PAGES: [Page, string, string, Glyph][] = [
   ["lock", "вход", os("пинкод и windows hello", "пинкод и touch id"), "check"],
   ["calendar", "календарь", "задачи со сроком попадают в календарь", "calendar"],
   ["templates", "шаблоны", "шаблоны и заметка на каждый день", "file"],
+  ["docs", "документация", "справка внутри приложения, работает офлайн", "notes"],
 ];
 
 export interface SettingsHost {
@@ -83,6 +84,16 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
   let intelligence: { supported: boolean; reason: string | null } = { supported: false, reason: null };
   let calendarAccess: { supported: boolean; access: string } | null = null;
   let microphoneAccess: { supported: boolean; access: string } | null = null;
+  let docActiveId = "basics";
+  let docQuery = "";
+  let docsMod: typeof import("./docs") | null = null;
+  const ensureDocs = () => {
+    if (docsMod) return;
+    void import("./docs").then((m) => {
+      docsMod = m;
+      if (root.isConnected && page === "docs") render();
+    });
+  };
   let renderFrame = 0;
   function update() {
     renderFrame ||= requestAnimationFrame(() => {
@@ -159,6 +170,12 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
         return row("папка шаблонов", templateCount ? `${templateCount} ${templateCount % 10 === 1 && templateCount % 100 !== 11 ? "шаблон" : [2, 3, 4].includes(templateCount % 10) && ![12, 13, 14].includes(templateCount % 100) ? "шаблона" : "шаблонов"}` : "пока пусто, добавь сюда файлы .md", pill("templates", "открыть"))
           + note("внутри шаблона подставятся {{дата}}, {{время}} и {{название}}")
           + row("заметка на каждый день", "создавать при запуске в «дневник» из шаблона «день»", toggle("daily", prefs.daily ?? false));
+      case "docs":
+        if (!docsMod) {
+          ensureDocs();
+          return note("загружаем документацию…");
+        }
+        return docsMod.renderInAppDocsHTML(docActiveId, docQuery);
       case "calendar":
         const calendarDescription = !calendarAccess
           ? errors.has("calendar") ? "не удалось проверить системное разрешение" : "проверяем системное разрешение…"
@@ -253,6 +270,11 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
   root.addEventListener("click", async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b) return;
+    if (b.dataset.docId) {
+      docActiveId = b.dataset.docId;
+      render();
+      return;
+    }
     if (b.dataset.set === "retry") { if (!pending.size) loadData(); return; }
     if (b.dataset.set === "calendar-access") {
       await invoke("cal_request").catch(() => {});
@@ -417,10 +439,20 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       if (await host.backend.exportIcs()) { b.textContent = "сохранено"; setTimeout(() => (b.textContent = "сохранить .ics"), 1600); }
     }
   });
+  root.addEventListener("input", (e) => {
+    const inp = (e.target as HTMLElement).closest<HTMLInputElement>("[data-doc-search]");
+    if (!inp) return;
+    docQuery = inp.value;
+    const pos = inp.selectionStart ?? docQuery.length;
+    render();
+    const next = root.querySelector<HTMLInputElement>("[data-doc-search]");
+    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+  });
   sidebar.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-page]");
     if (!b || !root.isConnected) return;
     page = b.dataset.page as Page;
+    if (page === "docs") ensureDocs();
     blurIn(root);
     render();
   };
