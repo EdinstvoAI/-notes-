@@ -1240,9 +1240,12 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   .pdf-print-root .note-quick-bar, .pdf-print-root .md-table-tools, .pdf-print-root .md-block-bar, .pdf-print-root .md-img-overlay { display: none !important; }
 }
 
-/* ——— iPadOS / iOS адаптив: safe-area, касания, портретный режим и Split View (#43) ——— */
+/* ——— iPadOS / iOS адаптив: safe-area, симметричные отступы, Edinstvo Glass и Split View (#43) ——— */
 body.tauri-ios {
-  --ios-top: max(env(safe-area-inset-top, 24px), 34px);
+  --ios-safe-top: max(env(safe-area-inset-top, 24px), 24px);
+  --ios-pad: 16px;
+  --ios-top: calc(var(--ios-safe-top) + var(--ios-pad));
+  --ios-sheets-top: calc(var(--ios-top) + 48px + var(--ios-pad));
   --ios-bot: env(safe-area-inset-bottom, 16px);
   --sb-w: 224px;
   -webkit-tap-highlight-color: transparent;
@@ -1250,17 +1253,21 @@ body.tauri-ios {
   height: 100dvh;
 }
 body.tauri-ios #app { min-width: 0; height: 100dvh; }
-body.tauri-ios .slats { height: calc(84px + var(--ios-top)); }
-body.tauri-ios .topbar { top: calc(10px + var(--ios-top)); padding: 0 14px; }
+body.tauri-ios .slats {
+  height: calc(var(--ios-sheets-top) + 18px);
+  -webkit-mask-image: linear-gradient(#000 0, #000 84%, transparent 100%);
+          mask-image: linear-gradient(#000 0, #000 84%, transparent 100%);
+}
+body.tauri-ios .topbar { top: var(--ios-top); padding: 0 var(--ios-pad); }
 body.tauri-ios .brand { flex: 0 1 280px; min-width: 164px; width: auto; }
 body.tauri-ios .search { left: 104px; right: 10px; }
 body.tauri-ios .keycap { display: none; }
-body.tauri-ios .sections { margin-left: 10px; margin-right: 10px; padding: 0 8px; gap: 4px; }
+body.tauri-ios .sections { margin-left: var(--ios-pad); margin-right: var(--ios-pad); padding: 0 8px; gap: 4px; }
 body.tauri-ios .sidebar-sheet,
-body.tauri-ios .sidebar { left: 14px; top: calc(70px + var(--ios-top)); bottom: 0; width: var(--sb-w); padding-bottom: calc(28px + var(--ios-bot)); }
+body.tauri-ios .sidebar { left: var(--ios-pad); top: var(--ios-sheets-top); bottom: 0; width: var(--sb-w); padding-bottom: calc(28px + var(--ios-bot)); }
 body.tauri-ios .sheet,
-body.tauri-ios .content { left: calc(var(--sb-w) + 26px); right: 14px; top: calc(70px + var(--ios-top)); bottom: 0; }
-body.tauri-ios .crumb { left: calc(var(--sb-w) + 40px); top: calc(84px + var(--ios-top)); }
+body.tauri-ios .content { left: calc(var(--ios-pad) + var(--sb-w) + var(--ios-pad)); right: var(--ios-pad); top: var(--ios-sheets-top); bottom: 0; }
+body.tauri-ios .crumb { left: calc(var(--ios-pad) + var(--sb-w) + var(--ios-pad) + 15px); top: calc(var(--ios-sheets-top) + 15px); }
 body.tauri-ios .board-dock { bottom: calc(16px + var(--ios-bot)); }
 body.tauri-ios [data-act="dictate"],
 body.tauri-ios .mic-btn { display: none !important; }

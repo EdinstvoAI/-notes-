@@ -99,11 +99,13 @@ let page = $(".page");
 
 let slatsDark: boolean | null = null;
 let slatsWidth = 0;
+let slatsHeight = 0;
 function paintSlats(force = false) {
   const w = app.clientWidth;
+  const h = Math.max(92, Math.round(slats.clientHeight || 92));
   const dark = isDark();
   if (!w) return;
-  if (!force && slatsDark === dark && slatsWidth === w) return;
+  if (!force && slatsDark === dark && slatsWidth === w && slatsHeight === h) return;
   // Смена темы: старые планки гаснут поверх новых за 0,5 с (ThemeCrossfade), а не меняются рывком.
   if (slatsDark !== null && slatsDark !== dark && slats.width) {
     const ghost = document.createElement("canvas");
@@ -115,7 +117,8 @@ function paintSlats(force = false) {
   }
   slatsDark = dark;
   slatsWidth = w;
-  drawSlats(slats, w, 92, dark);
+  slatsHeight = h;
+  drawSlats(slats, w, h, dark);
   // Капсулы шапки — жидкое стекло поверх только что нарисованных планок (glass.ts).
   requestAnimationFrame(refreshGlass);
 }
