@@ -146,20 +146,70 @@ function imageBlockHTML(alt: string, src: string, fullSource: string): string {
 let widgetResolver: ((name: string) => WidgetDef | undefined) | null = null;
 export function setWidgetResolver(fn: (name: string) => WidgetDef | undefined) { widgetResolver = fn; }
 
+export const WIDGET_MIN_W = 240;
+export const WIDGET_MAX_W = 824;
+export const WIDGET_MIN_H = 80;
+export const WIDGET_MAX_H = 720;
+
+export function clampWidgetDim(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+export function parseWidgetSize(raw: string): { width?: number; height?: number } {
+  const wm = raw.match(/^width:\s*(\d+)/im);
+  const hm = raw.match(/^height:\s*(\d+)/im);
+  const res: { width?: number; height?: number } = {};
+  if (wm) res.width = clampWidgetDim(Number(wm[1]), WIDGET_MIN_W, WIDGET_MAX_W);
+  if (hm) res.height = clampWidgetDim(Number(hm[1]), WIDGET_MIN_H, WIDGET_MAX_H);
+  return res;
+}
+
+/** Обновляет width/height в исходнике блока ```widget, сохраняя id и state (#66). */
+export function updateWidgetSourceSize(source: string, width?: number, height?: number): string {
+  const lines = source.split("\n");
+  if (lines.length < 2) return source;
+  const open = lines[0];
+  const close = lines[lines.length - 1];
+  const body = lines.slice(1, -1).filter((l) => !/^(?:width|height):\s*\d+/i.test(l.trim()));
+  const insertAt = body.findIndex((l) => /^state:/i.test(l.trim()));
+  const dims: string[] = [];
+  if (width !== undefined) dims.push(`width: ${clampWidgetDim(width, WIDGET_MIN_W, WIDGET_MAX_W)}`);
+  if (height !== undefined) dims.push(`height: ${clampWidgetDim(height, WIDGET_MIN_H, WIDGET_MAX_H)}`);
+  if (insertAt >= 0) body.splice(insertAt, 0, ...dims);
+  else body.push(...dims);
+  return [open, ...body, close].join("\n");
+}
+
 function widgetInstanceHTML(bodyLines: string[], fullSource: string, idx: number): string {
   const raw = bodyLines.join("\n");
   const id = raw.match(/^id:\s*(.+)$/im)?.[1]?.trim() ?? "";
   let state: Record<string, unknown> = {};
   const sm = raw.match(/^state:\s*(\{[\s\S]*\})$/im);
   if (sm) { try { state = JSON.parse(sm[1]); } catch { /* ignore */ } }
+  const { width, height } = parseWidgetSize(raw);
   const def = id ? widgetResolver?.(id) : undefined;
   const instId = `w-${idx}-${id}`;
   const docHtml = def
     ? buildWidgetIframeDoc(def, state, instId)
     : `<!doctype html><html><body style="font:12px system-ui;color:#86868b;padding:10px">Виджет «${escape(id || "?")}» не найден в папке «виджеты/»</body></html>`;
-  return `<div class="md-block md-widget-block" contenteditable="false" data-source="${escape(fullSource)}" data-widget-inst="${escape(instId)}" data-widget-id="${escape(id)}">
-    <div class="md-block-bar"><span>виджет · ${escape(id || "без имени")}</span><button class="md-mini-btn" data-raw-edit>код</button></div>
-    <iframe class="widget-frame inline" sandbox="allow-scripts" srcdoc="${escape(docHtml)}"></iframe>
+  const blockStyle = width ? ` style="width:min(${width}px, 100%)"` : "";
+  const frameStyle = height ? ` style="height:${height}px"` : "";
+  const dimLabel = width || height ? `${width ?? "авто"}×${height ?? "авто"}` : "";
+  return `<div class="md-block md-widget-block" contenteditable="false" data-source="${escape(fullSource)}" data-widget-inst="${escape(instId)}" data-widget-id="${escape(id)}"${blockStyle}>
+    <div class="md-block-bar">
+      <span>виджет · ${escape(id || "без имени")}${dimLabel ? ` <small class="md-widget-dim">${dimLabel}</small>` : ""}</span>
+      <div class="md-widget-tools">
+        <button class="md-mini-btn" data-wsize="s" title="компактный (360×180)" aria-label="размер S">S</button>
+        <button class="md-mini-btn" data-wsize="m" title="средний (560×260)" aria-label="размер M">M</button>
+        <button class="md-mini-btn" data-wsize="l" title="крупный (760×380)" aria-label="размер L">L</button>
+        <button class="md-mini-btn" data-wsize="auto" title="сбросить размер" aria-label="сбросить размер">авто</button>
+        <button class="md-mini-btn" data-raw-edit>код</button>
+      </div>
+    </div>
+    <iframe class="widget-frame inline" sandbox="allow-scripts" srcdoc="${escape(docHtml)}"${frameStyle}></iframe>
+    <div class="md-widget-resize md-widget-resize-e" data-wresize="e" title="изменить ширину"></div>
+    <div class="md-widget-resize md-widget-resize-s" data-wresize="s" title="изменить высоту"></div>
+    <div class="md-widget-resize md-widget-resize-se" data-wresize="se" title="изменить размер"></div>
   </div>`;
 }
 
@@ -663,6 +713,23 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
     const block = target.closest<HTMLElement>(".md-block");
     if (block && root.contains(block) && block.dataset.source !== undefined) {
       if (target.closest("[data-raw-edit]")) { revealSource(block); return; }
+      const wsize = target.closest<HTMLElement>("[data-wsize]");
+      if (wsize && block.classList.contains("md-widget-block")) {
+        const preset = wsize.dataset.wsize;
+        const iframe = block.querySelector<HTMLIFrameElement>("iframe.widget-frame");
+        let w: number | undefined;
+        let h: number | undefined;
+        if (preset === "s") { w = 360; h = 180; }
+        else if (preset === "m") { w = 560; h = 260; }
+        else if (preset === "l") { w = 760; h = 380; }
+        block.style.width = w ? `min(${w}px, 100%)` : "";
+        if (iframe) iframe.style.height = h ? `${h}px` : "";
+        const badge = block.querySelector(".md-widget-dim");
+        if (badge) badge.textContent = w || h ? `${w ?? "авто"}×${h ?? "авто"}` : "";
+        block.dataset.source = updateWidgetSourceSize(block.dataset.source, w, h);
+        onText(textOf(root));
+        return;
+      }
       const cmpMode = target.closest<HTMLElement>("[data-cmp-mode]");
       if (cmpMode) {
         const mode = cmpMode.dataset.cmpMode!;
@@ -775,6 +842,46 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
     }
     markActiveLine(root);
     onText(text);
+  });
+
+  // Перетаскивание ручек ресайза встроенных виджетов без сброса состояния iframe (#66).
+  root.addEventListener("pointerdown", (e) => {
+    const handle = (e.target as HTMLElement).closest<HTMLElement>("[data-wresize]");
+    if (!handle) return;
+    const block = handle.closest<HTMLElement>(".md-widget-block");
+    const iframe = block?.querySelector<HTMLIFrameElement>("iframe.widget-frame");
+    if (!block || !iframe || block.dataset.source === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const axis = handle.dataset.wresize!;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startW = block.getBoundingClientRect().width;
+    const startH = iframe.getBoundingClientRect().height;
+    let curW: number | undefined = parseWidgetSize(block.dataset.source).width;
+    let curH: number | undefined = parseWidgetSize(block.dataset.source).height;
+    block.classList.add("resizing");
+    const onMove = (ev: PointerEvent) => {
+      if (axis === "e" || axis === "se") {
+        curW = clampWidgetDim(startW + (ev.clientX - startX), WIDGET_MIN_W, WIDGET_MAX_W);
+        block.style.width = `min(${curW}px, 100%)`;
+      }
+      if (axis === "s" || axis === "se") {
+        curH = clampWidgetDim(startH + (ev.clientY - startY), WIDGET_MIN_H, WIDGET_MAX_H);
+        iframe.style.height = `${curH}px`;
+      }
+    };
+    const onUp = () => {
+      block.classList.remove("resizing");
+      removeEventListener("pointermove", onMove);
+      removeEventListener("pointerup", onUp);
+      if (block.dataset.source !== undefined) {
+        block.dataset.source = updateWidgetSourceSize(block.dataset.source, curW, curH);
+        onText(textOf(root));
+      }
+    };
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", onUp);
   });
 
   // Tab — отступ в тексте, а не уход фокуса.

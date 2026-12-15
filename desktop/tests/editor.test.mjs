@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { editorHTML, renderMermaidSVG, parseWidgetSize, updateWidgetSourceSize, WIDGET_MIN_W, WIDGET_MAX_H } from "../src/editor.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +98,23 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("persists and clamps per-instance widget dimensions without losing state (#66)", () => {
+  const src = "```widget\nid: таймер\nstate: {\"sec\":90}\n```";
+  const resized = updateWidgetSourceSize(src, 500, 260);
+  assert.match(resized, /^width: 500$/m);
+  assert.match(resized, /^height: 260$/m);
+  assert.match(resized, /^state: \{"sec":90\}$/m);
+
+  // Пределы: ниже минимума и выше максимума зажимаются
+  const clamped = parseWidgetSize("id: x\nwidth: 50\nheight: 9999");
+  assert.equal(clamped.width, WIDGET_MIN_W);
+  assert.equal(clamped.height, WIDGET_MAX_H);
+
+  // В HTML применяются width (responsive min(..., 100%)) и height
+  const html = editorHTML(resized);
+  assert.match(html, /width:min\(500px, 100%\)/);
+  assert.match(html, /height:260px/);
+  assert.match(html, /data-wresize="se"/);
 });
