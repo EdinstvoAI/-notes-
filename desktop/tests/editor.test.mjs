@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { isReservedRootFolderName, isServiceRootFolder, reservedFolderWarning } from "../src/service-folders.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,16 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("service folders are hidden only at vault root and protected from silent overwrite/disappearance", () => {
+  assert.equal(isServiceRootFolder("виджеты", 0), true);
+  assert.equal(isServiceRootFolder("Виджеты", 0), true);
+  assert.equal(isServiceRootFolder("виджеты", 1), false); // подпапка Проекты/виджеты видна
+  assert.equal(isServiceRootFolder("Проекты", 0), false);
+
+  assert.equal(isReservedRootFolderName("", "виджеты"), true);
+  assert.equal(isReservedRootFolderName("", "Доски"), true);
+  assert.equal(isReservedRootFolderName("Проекты", "виджеты"), false);
+  assert.match(reservedFolderWarning("виджеты"), /зарезервировано/);
 });

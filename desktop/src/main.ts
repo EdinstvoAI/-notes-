@@ -13,6 +13,7 @@ import { drawSlats, startLaunchScene } from "./slats";
 import { startGlass, refreshGlass } from "./glass";
 import { bindMarkdown, editorHTML, setWidgetResolver } from "./editor";
 import { closeSearch, openSearch, searchShown } from "./search";
+import { isReservedRootFolderName, isServiceRootFolder, reservedFolderWarning } from "./service-folders";
 import { showMenu, type MenuItem } from "./menu";
 import { enableDrag, enableFileDrop, type DragHost } from "./drag";
 import type { WidgetDef } from "./widgets";
@@ -268,6 +269,7 @@ function rows(folder: Folder, depth: number): string {
     ? `<label class="row naming" style="padding-left:${pad}px">${icon("folder")}<input class="new-folder" placeholder="новая папка" spellcheck="false"></label>`
     : "";
   for (const f of folder.folders) {
+    if (isServiceRootFolder(f.name, depth)) continue;
     const selected = state.selection.kind === "folder" && state.selection.path === f.path;
     html += `<button class="row${selected ? " selected" : ""}" style="padding-left:${pad}px" data-folder="${esc(f.path)}">
       ${icon("folder")}<span>${esc(f.name)}</span></button>`;
@@ -302,7 +304,13 @@ function renderSidebar() {
         const parent = state.naming;
         state.naming = null;
         if (create && parent !== null && input.value.trim()) {
-          const path = await backend.createFolder(parent, input.value);
+          const folderName = input.value.trim();
+          if (isReservedRootFolderName(parent, folderName)) {
+            toast(reservedFolderWarning(folderName));
+            renderSidebar();
+            return;
+          }
+          const path = await backend.createFolder(parent, folderName);
           undoable("новая папка", () => backend.trash(path));
           state.tree = await backend.tree();
           if (parent) state.expanded.add(parent);
@@ -349,13 +357,17 @@ const folderSvg = `<svg viewBox="0 0 184 133" aria-hidden="true"><path fill="cur
 
 function overviewHTML(folder: Folder): string {
   const root = folder.path === "";
+  const visibleFolders = root ? folder.folders.filter((f) => !isServiceRootFolder(f.name, 0)) : folder.folders;
+  const visibleNoteCount = root
+    ? folder.notes.length + visibleFolders.reduce((sum, f) => sum + f.note_count, 0)
+    : folder.note_count;
   return `<div class="overview overview-fixed">
     <header class="overview-head">
       <h1>${root ? "все заметки" : esc(folder.name)}</h1>
-      <div class="counts">${folder.folders.length} ${plural(folder.folders.length, "папка", "папки", "папок")} | ${folder.note_count} ${plural(folder.note_count, "заметка", "заметки", "заметок")}</div>
+      <div class="counts">${visibleFolders.length} ${plural(visibleFolders.length, "папка", "папки", "папок")} | ${visibleNoteCount} ${plural(visibleNoteCount, "заметка", "заметки", "заметок")}</div>
     </header>
     <div class="overview-scroll">
-      <div class="cards">${folder.folders.map((f) => `
+      <div class="cards">${visibleFolders.map((f) => `
         <button class="card" data-folder="${esc(f.path)}">${folderSvg}<b>${esc(f.name)}</b>
           <small>${f.note_count} ${plural(f.note_count, "заметка", "заметки", "заметок")}</small></button>`).join("")}
         <button class="card new-card" data-new-folder="${esc(folder.path)}">${folderSvg}${icon("plus", 24)}<b>новая папка</b></button>
@@ -1030,6 +1042,11 @@ app.addEventListener("contextmenu", (e) => {
 const rebase = (p: string, from: string, to: string) => (under(p, from) ? to + p.slice(from.length) : p);
 const dragHost: DragHost = {
   async move(path, folder) {
+    const baseName = path.split("/").pop() ?? "";
+    if (!baseName.toLowerCase().endsWith(".md") && isReservedRootFolderName(folder, baseName)) {
+      toast(reservedFolderWarning(baseName));
+      return;
+    }
     const to = await backend.moveInto(path, folder);
     if (to === null) return;
     const from = path.split("/").slice(0, -1).join("/");
