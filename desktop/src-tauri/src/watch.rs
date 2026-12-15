@@ -1,6 +1,11 @@
 //! Правки снаружи — как `FolderWatcher` на маке: другой редактор, синхронизация или git поменяли файлы —
 //! интерфейс узнаёт и перечитывает дерево и открытую заметку. Служебное (`.git`, скрытое) не считаем.
 
+#[cfg(target_os = "ios")]
+pub fn watch(_app: tauri::AppHandle, _root: std::path::PathBuf) {}
+
+#[cfg(not(target_os = "ios"))]
+mod desktop_watch {
 use notify::{RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -44,3 +49,7 @@ fn relative(root: &Path, p: &Path) -> Option<String> {
     }
     Some(rel.to_string_lossy().replace('\\', "/"))
 }
+}
+
+#[cfg(not(target_os = "ios"))]
+pub use desktop_watch::watch;

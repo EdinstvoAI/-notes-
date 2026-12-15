@@ -5,8 +5,6 @@
 
 use std::path::Path;
 
-use git2::build::CheckoutBuilder;
-use git2::{Cred, CredentialType, FetchOptions, IndexAddOption, IndexEntry, PushOptions, RemoteCallbacks, RemoteRedirect, Repository, RepositoryInitOptions, Signature, Status, StatusOptions};
 use serde::Serialize;
 
 pub const BRANCH: &str = "main";
@@ -31,12 +29,40 @@ pub struct Change {
     pub kind: Kind,
 }
 
-pub struct History {
-    repo: Repository,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Pull {
+    UpToDate,
+    FastForward,
+    /// conflicts — заметки, которые правили на обоих компьютерах по-разному; рядом — копия
+    /// «имя (конфликт дата).md» с другого компьютера.
+    Merged { conflicts: Vec<String> },
+}
+
+/// Версия для раздела «синхронизация» (порт `GitVault+History.swift`, 03.11.2026). Откат — новый коммит
+/// поверх: история не переписывается, на GitHub уходит обычным push.
+#[derive(Debug, Clone, Serialize)]
+pub struct Version {
+    pub id: String,
+    pub message: String,
+    /// Секунды с 1970.
+    pub date: i64,
+    pub parents: Vec<String>,
+    pub files: Vec<Change>,
 }
 
 pub fn is_repository(folder: &Path) -> bool {
     folder.join(".git").exists()
+}
+
+#[cfg(not(target_os = "ios"))]
+mod desktop_git {
+use super::*;
+use git2::build::CheckoutBuilder;
+use git2::{Cred, CredentialType, FetchOptions, IndexAddOption, IndexEntry, PushOptions, RemoteCallbacks, RemoteRedirect, Repository, RepositoryInitOptions, Signature, Status, StatusOptions};
+
+pub struct History {
+    repo: Repository,
 }
 
 impl History {
@@ -136,16 +162,6 @@ impl History {
         }
         walk.count()
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Pull {
-    UpToDate,
-    FastForward,
-    /// conflicts — заметки, которые правили на обоих компьютерах по-разному; рядом — копия
-    /// «имя (конфликт дата).md» с другого компьютера.
-    Merged { conflicts: Vec<String> },
 }
 
 /// Токен GitHub уходит паролем по HTTPS и живёт только на время вызова: в URL репозитория его не
@@ -383,18 +399,6 @@ pub fn plural(n: usize, one: &'static str, few: &'static str, many: &'static str
     }
 }
 
-/// Версия для раздела «синхронизация» (порт `GitVault+History.swift`, 03.11.2026). Откат — новый коммит
-/// поверх: история не переписывается, на GitHub уходит обычным push.
-#[derive(Debug, Clone, Serialize)]
-pub struct Version {
-    pub id: String,
-    pub message: String,
-    /// Секунды с 1970.
-    pub date: i64,
-    pub parents: Vec<String>,
-    pub files: Vec<Change>,
-}
-
 impl History {
     /// Последние коммиты, свежие сверху, с файлами, которые в них поменялись.
     pub fn history(&self, limit: usize) -> Result<Vec<Version>, git2::Error> {
@@ -511,3 +515,7 @@ impl History {
         Ok(())
     }
 }
+}
+
+#[cfg(not(target_os = "ios"))]
+pub use desktop_git::*;

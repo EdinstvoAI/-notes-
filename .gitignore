@@ -7,3 +7,8 @@ DerivedData/
 .build/
 .swiftpm/
 NotesSpeech/Vendor/
+
+desktop/src-tauri/gen/apple/build/
+desktop/src-tauri/gen/apple/.tauri/
+desktop/src-tauri/gen/apple/Externals/
+desktop/src-tauri/gen/apple/assets/

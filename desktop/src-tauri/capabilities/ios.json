@@ -1,0 +1,9 @@
+{
+  "identifier": "ios",
+  "description": "Main window on iPadOS / iOS",
+  "platforms": ["iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

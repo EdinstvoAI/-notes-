@@ -4,21 +4,28 @@
 pub mod mcp;
 mod safe;
 mod intelligence;
+#[cfg(not(target_os = "ios"))]
 mod dictation;
 mod github;
+#[allow(dead_code)]
+mod github_rest;
 mod platform;
+#[cfg(not(target_os = "ios"))]
 mod video;
 mod watch;
 
 use notes_core::{Folder, Vault};
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{Emitter, Manager, State};
+#[cfg(not(target_os = "ios"))]
+use tauri::Emitter;
+use tauri::{Manager, State};
 
 /// Открытое хранилище. Путь к нему — в настройках приложения (вне хранилища).
 #[derive(Default)]
 struct AppState {
     /// Модель поиска по смыслу — загружается один раз, при первом поиске.
+    #[cfg(not(target_os = "ios"))]
     embedder: Mutex<Option<notes_embed::Embedder>>,
     vault: Mutex<Option<Vault>>,
     /// Ушли с экрана входа — опрос GitHub прекращается.
@@ -65,9 +72,25 @@ fn create_vault(state: State<AppState>, app: tauri::AppHandle) -> Result<Folder,
 }
 
 /// Хранилище с прошлого запуска, если папка ещё на месте.
+/// На iPadOS автоматически создаёт и открывает `Documents/notes` (видно в приложении «Файлы»).
 #[tauri::command]
 fn last_vault(state: State<AppState>, app: tauri::AppHandle) -> Option<Folder> {
-    let path = platform::settings::load_vault_path(&app)?;
+    let path = match platform::settings::load_vault_path(&app) {
+        Some(p) if std::path::Path::new(&p).exists() => p,
+        _ => {
+            #[cfg(target_os = "ios")]
+            {
+                let docs = app.path().document_dir().ok()?;
+                let p = docs.join("notes");
+                let _ = std::fs::create_dir_all(&p);
+                let s = p.to_string_lossy().into_owned();
+                platform::settings::save_vault_path(&app, &s);
+                s
+            }
+            #[cfg(not(target_os = "ios"))]
+            return None;
+        }
+    };
     let vault = Vault::open(path).ok()?;
     let tree = vault.tree();
     watch::watch(app.clone(), vault.root().to_path_buf());
@@ -305,6 +328,12 @@ struct GitStatus {
 
 #[tauri::command]
 async fn git_status(app: tauri::AppHandle) -> Result<GitStatus, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let has_repo = platform::settings::load_github_repo(&app).is_some() && platform::secrets::token().is_some();
+        return Ok(GitStatus { repo: has_repo, last_commit: None, commits: 0, pending: 0 });
+    }
+    #[cfg(not(target_os = "ios"))]
     tauri::async_runtime::spawn_blocking(move || {
         with_vault(&app.state::<AppState>(), |v| {
             if !notes_core::git::is_repository(v.root()) {
@@ -319,12 +348,18 @@ async fn git_status(app: tauri::AppHandle) -> Result<GitStatus, String> {
 /// Включить историю: создать репозиторий (или открыть свой) и первый коммит.
 #[tauri::command]
 fn git_enable(state: State<AppState>) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    { let _ = state; return Ok(()); }
+    #[cfg(not(target_os = "ios"))]
     with_vault(&state, |v| notes_core::git::History::prepare(v.root()).map(|_| ()).map_err(|e| e.to_string()))
 }
 
 /// Сохранить версию сейчас. Подпись коммита — или `None`, если менять было нечего.
 #[tauri::command]
 fn git_commit(state: State<AppState>) -> Result<Option<String>, String> {
+    #[cfg(target_os = "ios")]
+    { let _ = state; return Ok(None); }
+    #[cfg(not(target_os = "ios"))]
     with_vault(&state, |v| {
         if !notes_core::git::is_repository(v.root()) {
             return Ok(None);
@@ -334,34 +369,63 @@ fn git_commit(state: State<AppState>) -> Result<Option<String>, String> {
 }
 
 /// Раздел «синхронизация»: версии и откат (порт `SyncScreen.swift`, 03.11.2026). Откат — новым коммитом.
+#[cfg(not(target_os = "ios"))]
 fn with_history<T>(state: &State<AppState>, f: impl FnOnce(notes_core::git::History) -> Result<T, notes_core::git2::Error>) -> Result<T, String> {
     with_vault(state, |v| notes_core::git::History::open(v.root()).and_then(f).map_err(|e| e.message().to_string()))
 }
 
 #[tauri::command]
-fn git_history(state: State<AppState>) -> Result<Vec<notes_core::git::Version>, String> {
-    with_history(&state, |h| h.history(100))
+fn git_history(state: State<AppState>, app: tauri::AppHandle) -> Result<Vec<notes_core::git::Version>, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = state;
+        let Some(repo) = platform::settings::load_github_repo(&app) else { return Ok(Vec::new()); };
+        let Some(token) = github::session_token() else { return Ok(Vec::new()); };
+        return github_rest::history(&repo, &token, 30);
+    }
+    #[cfg(not(target_os = "ios"))]
+    { let _ = app; with_history(&state, |h| h.history(100)) }
 }
 
 #[tauri::command]
 fn git_revert(id: String, state: State<AppState>) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    { let _ = (id, state); return Err("откат целого коммита доступен на Mac/Windows".into()); }
+    #[cfg(not(target_os = "ios"))]
     with_history(&state, |h| h.revert(&id))
 }
 
 #[tauri::command]
 fn git_restore(id: String, stamp: String, state: State<AppState>) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    { let _ = (id, stamp, state); return Err("восстановление коммита доступно на Mac/Windows".into()); }
+    #[cfg(not(target_os = "ios"))]
     with_history(&state, |h| h.restore(&id, &stamp))
 }
 
 /// Файл, каким был в версии; None — тогда его не было.
 #[tauri::command]
-fn git_file_at(path: String, id: String, state: State<AppState>) -> Result<Option<String>, String> {
-    with_history(&state, |h| h.file_at(&path, &id)).map(|b| b.map(|b| String::from_utf8_lossy(&b).into_owned()))
+fn git_file_at(path: String, id: String, state: State<AppState>, app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = state;
+        let Some(repo) = platform::settings::load_github_repo(&app) else { return Ok(None); };
+        let Some(token) = github::session_token() else { return Ok(None); };
+        return github_rest::file_at(&repo, &token, &id, &path);
+    }
+    #[cfg(not(target_os = "ios"))]
+    { let _ = app; with_history(&state, |h| h.file_at(&path, &id)).map(|b| b.map(|b| String::from_utf8_lossy(&b).into_owned())) }
 }
 
 #[tauri::command]
-fn git_restore_file(path: String, id: String, state: State<AppState>) -> Result<(), String> {
-    with_history(&state, |h| h.restore_file(&path, &id))
+fn git_restore_file(path: String, id: String, state: State<AppState>, app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    {
+        let Some(text) = git_file_at(path.clone(), id, state.clone(), app)? else { return Err("файл не найден в этой версии".into()); };
+        return with_vault(&state, |v| v.write(&path, &text).map_err(|e| e.to_string()));
+    }
+    #[cfg(not(target_os = "ios"))]
+    { let _ = app; with_history(&state, |h| h.restore_file(&path, &id)) }
 }
 
 /// Самопроверка в настоящем окне, как `-notesSelfTest` на маке: `NOTES_SELFTEST=1` — интерфейс сам
@@ -415,6 +479,13 @@ struct GithubStatus {
 
 #[tauri::command]
 async fn github_status(app: tauri::AppHandle) -> Result<GithubStatus, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let signed_in = platform::secrets::token().is_some();
+        let remote = platform::settings::load_github_repo(&app).map(|r| format!("https://github.com/{r}.git"));
+        return Ok(GithubStatus { signed_in, remote, unpushed: false });
+    }
+    #[cfg(not(target_os = "ios"))]
     tauri::async_runtime::spawn_blocking(move || {
         let signed_in = platform::secrets::token().is_some();
         with_vault(&app.state::<AppState>(), |v| {
@@ -447,11 +518,21 @@ async fn github_finish(code: github::Code, app: tauri::AppHandle) -> Result<Stri
         github::save_grant(&grant)?;
         let token = grant.token;
         let repo = github::ensure_notes(&token)?;
-        let (history, _) = notes_core::git::History::prepare(&root).map_err(|e| e.to_string())?;
-        history.set_remote(&repo.clone_url).map_err(|e| e.to_string())?;
-        history.pull(Some(&token), &today()).map_err(|e| e.to_string())?;
-        history.push(Some(&token)).map_err(|e| e.to_string())?;
-        Ok(repo.full_name)
+        #[cfg(target_os = "ios")]
+        {
+            platform::settings::save_github_repo(&handle, &repo.full_name);
+            let sync_state = platform::settings::data_dir(&handle).join("github-rest-sync.json");
+            let _ = github_rest::sync_vault(&root, &repo.full_name, &token, &sync_state, &today())?;
+            return Ok(repo.full_name);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let (history, _) = notes_core::git::History::prepare(&root).map_err(|e| e.to_string())?;
+            history.set_remote(&repo.clone_url).map_err(|e| e.to_string())?;
+            history.pull(Some(&token), &today()).map_err(|e| e.to_string())?;
+            history.push(Some(&token)).map_err(|e| e.to_string())?;
+            Ok(repo.full_name)
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -477,12 +558,30 @@ fn github_sign_out() {
 #[tauri::command]
 async fn github_sync(date: String, app: tauri::AppHandle) -> Result<notes_core::git::Pull, String> {
     let root = app.state::<AppState>().vault.lock().map_err(|e| e.to_string())?.as_ref().ok_or("no vault open")?.root().to_path_buf();
+    let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let token = github::session_token().ok_or("не вошли в github")?;
-        let history = notes_core::git::History::open(&root).map_err(|e| e.to_string())?;
-        let pulled = history.pull(Some(&token), &date).map_err(|e| e.to_string())?;
-        history.push(Some(&token)).map_err(|e| e.to_string())?;
-        Ok(pulled)
+        #[cfg(target_os = "ios")]
+        {
+            let repo = match platform::settings::load_github_repo(&handle) {
+                Some(r) => r,
+                None => {
+                    let r = github::ensure_notes(&token)?;
+                    platform::settings::save_github_repo(&handle, &r.full_name);
+                    r.full_name
+                }
+            };
+            let sync_state = platform::settings::data_dir(&handle).join("github-rest-sync.json");
+            return github_rest::sync_vault(&root, &repo, &token, &sync_state, &date);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = handle;
+            let history = notes_core::git::History::open(&root).map_err(|e| e.to_string())?;
+            let pulled = history.pull(Some(&token), &date).map_err(|e| e.to_string())?;
+            history.push(Some(&token)).map_err(|e| e.to_string())?;
+            Ok(pulled)
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -599,10 +698,14 @@ async fn hello_verify(window: tauri::WebviewWindow) -> bool {
 }
 
 /// Кнопка микрофона в приложении — то же, что хоткей.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn dictation_toggle(app: tauri::AppHandle) {
     dictation::toggle(&app);
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn dictation_toggle() {}
 
 #[derive(Serialize)]
 struct ModelStatus {
@@ -611,13 +714,18 @@ struct ModelStatus {
     download_mb: u32,
 }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn models(app: tauri::AppHandle) -> Result<Vec<ModelStatus>, String> {
     let store = dictation::store(&app);
     Ok(notes_speech::Model::ALL.iter().map(|&m| ModelStatus { id: m.id(), installed: store.is_installed(m), download_mb: m.download_mb() }).collect())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn models() -> Result<Vec<ModelStatus>, String> { Ok(Vec::new()) }
 
 /// Скачать модель; ход — событием `model-progress` (0…1).
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn model_download(id: Option<String>, app: tauri::AppHandle) -> Result<(), String> {
     let store = dictation::store(&app);
@@ -629,15 +737,23 @@ async fn model_download(id: Option<String>, app: tauri::AppHandle) -> Result<(),
     .await
     .map_err(|e| e.to_string())?
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn model_download() -> Result<(), String> { Err("надиктовка недоступна на iPadOS".into()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn model_remove(id: Option<String>, app: tauri::AppHandle) -> Result<(), String> {
     let model = id.as_deref().and_then(notes_speech::Model::from_id).unwrap_or(notes_speech::Model::GigaAm);
     dictation::store(&app).remove(model).map_err(|e| e.to_string())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn model_remove() -> Result<(), String> { Ok(()) }
 
 /// Самопроверка без микрофона, как `-dictationTestFile` на маке: WAV 16 кГц моно проходит весь путь
 /// до буфера обмена. `archive` — поставить модель из уже скачанного архива (облако не качает с github).
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn dictation_test(wav: String, archive: Option<String>, app: tauri::AppHandle) -> Result<(), String> {
     if let Some(a) = archive {
@@ -647,7 +763,11 @@ fn dictation_test(wav: String, archive: Option<String>, app: tauri::AppHandle) -
     dictation::recognize(app, wave);
     Ok(())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn dictation_test() -> Result<(), String> { Err("надиктовка недоступна на iPadOS".into()) }
 
+#[cfg(not(target_os = "ios"))]
 fn sherpa_onnx_wave(path: &str) -> Result<Vec<f32>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     // Простой PCM16 моно WAV: данные после чанка «data».
@@ -655,16 +775,22 @@ fn sherpa_onnx_wave(path: &str) -> Result<Vec<f32>, String> {
     Ok(bytes[at..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect())
 }
 
+#[cfg(not(target_os = "ios"))]
 fn e5_folder(app: &tauri::AppHandle) -> std::path::PathBuf {
     crate::platform::settings::data_dir(&app).join("models").join("multilingual-e5-small")
 }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn meaning_installed(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(notes_embed::is_installed(&e5_folder(&app)))
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn meaning_installed() -> Result<bool, String> { Ok(false) }
 
 /// Скачать модель поиска по смыслу; ход — событием `meaning-progress`.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn meaning_download(app: tauri::AppHandle) -> Result<(), String> {
     let folder = e5_folder(&app);
@@ -673,9 +799,13 @@ async fn meaning_download(app: tauri::AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn meaning_download() -> Result<(), String> { Err("поиск по смыслу недоступен на iPadOS".into()) }
 
 /// Поиск по смыслу: сначала дообновить индекс (только изменённые заметки), потом сравнить.
 /// Пусто — модель не скачана.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn meaning_search(query: String, app: tauri::AppHandle) -> Result<Vec<(String, f32)>, String> {
     if !notes_embed::is_installed(&e5_folder(&app)) {
@@ -701,8 +831,12 @@ async fn meaning_search(query: String, app: tauri::AppHandle) -> Result<Vec<(Str
     .await
     .map_err(|e| e.to_string())?
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn meaning_search() -> Result<Vec<(String, f32)>, String> { Ok(Vec::new()) }
 
 /// Самопроверка: положить скачанную заранее модель e5 в папку моделей приложения.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn selftest_install_e5(from: String, app: tauri::AppHandle) -> Result<(), String> {
     if !selftest() {
@@ -715,48 +849,80 @@ fn selftest_install_e5(from: String, app: tauri::AppHandle) -> Result<(), String
     }
     Ok(())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn selftest_install_e5() -> Result<(), String> { Ok(()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_list(app: tauri::AppHandle) -> Vec<video::Item> {
     video::list(&app)
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_list() -> Vec<serde_json::Value> { Vec::new() }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_add(path: String, added: String, app: tauri::AppHandle) -> Result<video::Item, String> {
     video::add(app, path, added)
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_add() -> Result<serde_json::Value, String> { Err("расшифровка видео недоступна на iPadOS".into()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_get(id: String, app: tauri::AppHandle) -> Option<notes_speech::Transcript> {
     video::get(&app, &id)
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_get() -> Option<serde_json::Value> { None }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_rename_speaker(id: String, speaker: usize, name: String, app: tauri::AppHandle) -> Result<(), String> {
     let mut t = video::get(&app, &id).ok_or("нет расшифровки")?;
     t.rename(speaker, &name);
     video::put(&app, &id, &t)
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_rename_speaker() -> Result<(), String> { Ok(()) }
 
 /// Реплика `index` — другому спикеру (или новому: `speaker` = следующий номер).
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_mark(id: String, index: usize, speaker: usize, app: tauri::AppHandle) -> Result<(), String> {
     let mut t = video::get(&app, &id).ok_or("нет расшифровки")?;
     t.mark(index, speaker);
     video::put(&app, &id, &t)
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_mark() -> Result<(), String> { Ok(()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn speakers_installed(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(notes_speech::speakers::Speakers::new(&dictation::store(&app).root).is_installed())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn speakers_installed() -> Result<bool, String> { Ok(false) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn speakers_download(app: tauri::AppHandle) -> Result<(), String> {
     let s = notes_speech::speakers::Speakers::new(&dictation::store(&app).root);
     tauri::async_runtime::spawn_blocking(move || s.download()).await.map_err(|e| e.to_string())?
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn speakers_download() -> Result<(), String> { Err("недоступно на iPadOS".into()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn selftest_install_speakers(segmentation: String, embedding: String, app: tauri::AppHandle) -> Result<(), String> {
     if !selftest() {
@@ -765,23 +931,39 @@ fn selftest_install_speakers(segmentation: String, embedding: String, app: tauri
     notes_speech::speakers::Speakers::new(&dictation::store(&app).root)
         .install_from(std::path::Path::new(&segmentation), std::path::Path::new(&embedding))
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn selftest_install_speakers() -> Result<(), String> { Ok(()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_folder(id: String, folder: Option<String>, app: tauri::AppHandle) {
     video::set_folder(&app, &id, folder);
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_folder() {}
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_search(query: String, app: tauri::AppHandle) -> Vec<(String, String, String)> {
     video::search(&app, &query)
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_search() -> Vec<(String, String, String)> { Vec::new() }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_delete(id: String, app: tauri::AppHandle) {
     video::delete(&app, &id);
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_delete() {}
 
 /// Сохранить как заметку в «расшифровки/». Возвращает путь заметки.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_save_note(id: String, app: tauri::AppHandle, state: State<AppState>) -> Result<String, String> {
     let item = video::list(&app).into_iter().find(|i| i.id == id).ok_or("нет расшифровки")?;
@@ -796,11 +978,18 @@ fn video_save_note(id: String, app: tauri::AppHandle, state: State<AppState>) ->
         Ok(path)
     })
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_save_note() -> Result<String, String> { Err("недоступно на iPadOS".into()) }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn video_srt(id: String, path: String, app: tauri::AppHandle) -> Result<(), String> {
     std::fs::write(path, video::get(&app, &id).ok_or("нет расшифровки")?.srt()).map_err(|e| e.to_string())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn video_srt() -> Result<(), String> { Ok(()) }
 
 #[tauri::command]
 async fn autostart() -> Result<bool, String> {
@@ -814,6 +1003,7 @@ fn set_autostart(on: bool) -> Result<(), String> {
 
 /// Сменить хоткей надиктовки. Без Ctrl, Alt или Win не даём (перехватили бы обычный набор), F-клавиши
 /// можно — как на маке. Занят другой программой — Windows откажет, остаётся старый.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn set_hotkey(combo: String, app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
@@ -832,15 +1022,23 @@ fn set_hotkey(combo: String, app: tauri::AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn set_hotkey() -> Result<(), String> { Ok(()) }
 
 /// Иконка окна и панели задач — под тему, как иконка в Доке на маке (тёмная тема — тёмная иконка).
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn set_app_icon(dark: bool, window: tauri::WebviewWindow) -> Result<(), String> {
     let bytes: &[u8] = if dark { include_bytes!("../icons/taskbar-dark.png") } else { include_bytes!("../icons/taskbar-light.png") };
     window.set_icon(tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn set_app_icon() -> Result<(), String> { Ok(()) }
 
 /// Значок в трее — «<n>» шрифтом логотипа, как в строке меню на маке. Рисует интерфейс (там шрифт), сюда — PNG.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn set_tray_icon(png: Vec<u8>, app: tauri::AppHandle) -> Result<(), String> {
     let tray = app.tray_by_id("notes").ok_or("нет значка")?;
@@ -849,8 +1047,12 @@ fn set_tray_icon(png: Vec<u8>, app: tauri::AppHandle) -> Result<(), String> {
     let _ = tray.set_icon_as_template(true);
     Ok(())
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn set_tray_icon() -> Result<(), String> { Ok(()) }
 
 /// «открыть <notes>» из панели трея.
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 fn show_main(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -859,8 +1061,12 @@ fn show_main(app: tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn show_main() {}
 
 /// Панель трея — порт `MenuBarItem`: окно без рамки над значком, прячется, когда уходит фокус.
+#[cfg(not(target_os = "ios"))]
 fn create_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     let panel = tauri::WebviewWindowBuilder::new(app, "tray", tauri::WebviewUrl::App("tray.html".into()))
@@ -925,7 +1131,8 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_plugin_liquid_glass::init());
-    builder
+    #[cfg(not(target_os = "ios"))]
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
@@ -940,7 +1147,14 @@ pub fn run() {
                 })
                 .build(),
         )
-        .manage(dictation::Dictation::default())
+        .manage(dictation::Dictation::default());
+    #[cfg(not(target_os = "ios"))]
+    let builder = builder.on_menu_event(|app, event| {
+        if event.id() == "export-pdf" {
+            let _ = app.emit("menu-export-pdf", ());
+        }
+    });
+    builder
         .manage(AppState::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -967,6 +1181,7 @@ pub fn run() {
                     }
                 }
             }
+            #[cfg(not(target_os = "ios"))]
             if let Some(window) = app.get_webview_window("main") {
                 platform::window::apply_glass(&window);
                 // Закрытие главного окна крестиком прячет его, а не уничтожает: приложение продолжает
@@ -990,25 +1205,25 @@ pub fn run() {
                     });
                 }
             }
-            dictation::create_orb(app.handle())?;
-            // Без трея (нет области уведомлений) приложение всё равно работает.
-            if let Err(e) = create_tray(app.handle()) {
-                eprintln!("tray: {e}");
-            }
-            // Свой хоткей из настроек — вместо стандартного.
-            if let Some(h) = platform::settings::pref_str(app.handle(), "hotkey") {
-                use tauri_plugin_global_shortcut::GlobalShortcutExt;
-                let gs = app.global_shortcut();
-                if gs.register(h.as_str()).is_ok() {
-                    let _ = gs.unregister(DICTATION_SHORTCUT);
+            #[cfg(not(target_os = "ios"))]
+            {
+                dictation::create_orb(app.handle())?;
+                // Без трея (нет области уведомлений) приложение всё равно работает.
+                if let Err(e) = create_tray(app.handle()) {
+                    eprintln!("tray: {e}");
+                }
+                // Свой хоткей из настроек — вместо стандартного.
+                if let Some(h) = platform::settings::pref_str(app.handle(), "hotkey") {
+                    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+                    let gs = app.global_shortcut();
+                    if gs.register(h.as_str()).is_ok() {
+                        let _ = gs.unregister(DICTATION_SHORTCUT);
+                    }
                 }
             }
+            #[cfg(target_os = "ios")]
+            let _ = app;
             Ok(())
-        })
-        .on_menu_event(|app, event| {
-            if event.id() == "export-pdf" {
-                let _ = app.emit("menu-export-pdf", ());
-            }
         })
         .invoke_handler(tauri::generate_handler![
             open_vault, create_vault, create_vault_at, set_app_icon, last_vault, tree, read_note, write_note, create_note, rename_note, search, tasks, os,

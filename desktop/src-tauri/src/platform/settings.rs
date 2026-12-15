@@ -46,6 +46,15 @@ pub fn load_vault_path(app: &AppHandle) -> Option<String> {
     (!path.is_empty()).then_some(path)
 }
 
+pub fn save_github_repo(app: &AppHandle, repo: &str) {
+    save(app, "github-repo", repo);
+}
+
+pub fn load_github_repo(app: &AppHandle) -> Option<String> {
+    let repo = load(app, "github-repo")?.trim().to_string();
+    (!repo.is_empty()).then_some(repo)
+}
+
 /// Закреплённые заметки — пути от корня хранилища, по строке. Настройка приложения, как
 /// `pinnedNotes` в UserDefaults на маке: в хранилище не пишем.
 pub fn pins(app: &AppHandle) -> Vec<String> {

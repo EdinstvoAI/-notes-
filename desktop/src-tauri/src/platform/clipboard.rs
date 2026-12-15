@@ -48,7 +48,12 @@ pub fn concealed(_app: &tauri::AppHandle, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "ios")]
+pub fn concealed(_app: &tauri::AppHandle, _text: &str) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "ios")))]
 pub fn concealed(app: &tauri::AppHandle, text: &str) -> Result<(), String> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     app.clipboard().write_text(text.to_string()).map_err(|e| e.to_string())?;

@@ -112,4 +112,7 @@
 - `desktop/src/params.ts` — параметрические документы (`params` + `{{= формула}}`) с безопасным парсером и защитой от циклов (#51).
 - `desktop/src/widgets.ts` — раздел «виджеты» и локальная библиотека HTML-виджетов в `виджеты/*.md` с песочницей CSP (#55).
 - `desktop/src/pdf.ts` — локальный предпросмотр и векторный экспорт заметок и презентаций в PDF (#50).
+- `desktop/src-tauri/src/github_rest.rs` — двусторонняя синхронизация с GitHub через REST / Git Data API без `libgit2` для iPadOS/iOS (#43).
+- `desktop/src-tauri/capabilities/ios.json` — права главного окна Tauri 2 на iPadOS/iOS (#43).
+- `tools/ipad-resign/resign.sh` — утилита переподписи `.ipa` под личный Apple ID и установки на iPad без App Store (#44).
 - `desktop/tests/ui-tour.py` — сквозной UI-тур macOS/Windows от онбординга по всем разделам (скриншоты и видео).

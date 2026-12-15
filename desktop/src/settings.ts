@@ -6,21 +6,21 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Api, Prefs } from "./api";
 import { icon, type Glyph } from "./icons";
 import { choosePin, lockApi, type LockState } from "./lock";
-import { os, hello } from "./platform";
+import { isIOS, os, hello } from "./platform";
 import { blurIn } from "./motion";
 import { showMenu } from "./menu";
 
 type Page = "general" | "sync" | "search" | "templates" | "calendar" | "dictation" | "lock";
 // Порядок, подписи и значки — как NotesModel.SettingsPage и subtitle(_:) на маке.
-const PAGES: [Page, string, string, Glyph][] = [
+const PAGES: [Page, string, string, Glyph][] = ([
   ["general", "общие", "как выглядит и запускается", "settings"],
   ["sync", "синхронизация", "хранилище, история и github", "git"],
   ["dictation", "надиктовка", os("голос в текст на этом компьютере", "голос в текст на этом mac"), "microphone"],
-  ["search", "поиск", "заметки, задачи, события, видео", "search"],
-  ["lock", "вход", os("пинкод и windows hello", "пинкод и touch id"), "check"],
+  ["search", "поиск", isIOS ? "заметки, задачи, события" : "заметки, задачи, события, видео", "search"],
+  ["lock", "вход", os("пинкод и windows hello", "пинкод и touch id", "пинкод и face id / touch id"), "check"],
   ["calendar", "календарь", "задачи со сроком попадают в календарь", "calendar"],
   ["templates", "шаблоны", "шаблоны и заметка на каждый день", "file"],
-];
+] as [Page, string, string, Glyph][]).filter(([id]) => !isIOS || id !== "dictation");
 
 export interface SettingsHost {
   backend: Api;

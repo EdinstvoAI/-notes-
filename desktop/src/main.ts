@@ -2,7 +2,7 @@
 // путь капсулой, дерево слева, раздел справа. Окно 1200×760, сжимается до 820.
 
 import { api, type Api, type Folder, type Note } from "./api";
-import { os } from "./platform";
+import { isIOS, os } from "./platform";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { lockApi, showUnlock } from "./lock";
@@ -28,7 +28,7 @@ const exportPdf = async (opts: { title: string; kind: "note" | "slides"; markdow
 type Section = "notes" | "tasks" | "calendar" | "video" | "boards" | "slides" | "widgets" | "safe" | "sync" | "mcp" | "settings";
 type Selection = { kind: "folder"; path: string } | { kind: "note"; path: string } | { kind: "file"; path: string };
 
-const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
+const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = ([
   { id: "notes", title: "заметки", glyph: "notes" },
   { id: "tasks", title: "задачи", glyph: "taskDone" },
   { id: "calendar", title: "календарь", glyph: "calendar" },
@@ -41,7 +41,7 @@ const SECTIONS: { id: Section; title: string; glyph: Glyph }[] = [
   { id: "sync", title: "синхронизация", glyph: "git" },
   { id: "mcp", title: "mcp", glyph: "spark" },
   { id: "settings", title: "настройки", glyph: "settings" },
-];
+] as { id: Section; title: string; glyph: Glyph }[]).filter((s) => !isIOS || (s.id !== "video" && s.id !== "mcp"));
 
 const state = {
   section: "notes" as Section,
@@ -1226,6 +1226,7 @@ export const shell = { get backend() { return backend; }, get state() { return s
 
 /** Значок трея — «<n>» шрифтом логотипа (на маке — в строке меню, Retina @2x без сжатия пропорций). */
 async function trayIcon() {
+  if (isIOS) return;
   await document.fonts.load('22px "Martian Logo"').catch(() => {});
   const isMac = document.body.classList.contains("tauri-macos");
   const c = document.createElement("canvas");

@@ -14,7 +14,11 @@ pub fn reveal(path: &Path) -> std::io::Result<()> {
     {
         Command::new("open").arg("-R").arg(path).spawn()?;
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "ios")]
+    {
+        let _ = path;
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "ios")))]
     {
         Command::new("xdg-open").arg(path.parent().unwrap_or(path)).spawn()?;
     }
@@ -30,7 +34,19 @@ pub fn trash(path: &Path) -> Result<(), String> {
         TRASHED.lock().map_err(|e| e.to_string())?.insert(path.to_path_buf(), target.into());
         return Ok(());
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "ios")]
+    {
+        let parent = path.parent().ok_or("нет родительской папки")?;
+        let trash_dir = parent.join(".trash");
+        std::fs::create_dir_all(&trash_dir).map_err(|e| e.to_string())?;
+        let name = path.file_name().ok_or("нет имени файла")?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let target = trash_dir.join(format!("{stamp}_{}", name.to_string_lossy()));
+        std::fs::rename(path, &target).map_err(|e| e.to_string())?;
+        TRASHED.lock().map_err(|e| e.to_string())?.insert(path.to_path_buf(), target);
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     trash::delete(path).map_err(|e| e.to_string())
 }
 
@@ -43,18 +59,24 @@ pub fn open_github(url: &str) -> Result<(), String> {
     let status = Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
     #[cfg(target_os = "macos")]
     let status = Command::new("open").arg(url).spawn();
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "ios")]
+    {
+        let _ = url;
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "ios")))]
     let status = Command::new("xdg-open").arg(url).spawn();
+    #[cfg(not(target_os = "ios"))]
     status.map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Вернуть из Корзины на старое место — для Ctrl+Z после «удалить». На Windows и Linux через список
 /// Корзины; на маке — по квитанции FileManager этого запуска, без управления Finder.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 static TRASHED: std::sync::Mutex<std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 pub fn untrash(path: &Path) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         let mut receipts = TRASHED.lock().map_err(|e| e.to_string())?;
         let source = receipts.get(path).ok_or("нет удалённого этим запуском файла")?;
@@ -65,7 +87,7 @@ pub fn untrash(path: &Path) -> Result<(), String> {
         receipts.remove(path);
         return Ok(());
     }
-    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
+    #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "macos", target_os = "ios")))))]
     {
         let items = trash::os_limited::list().map_err(|e| e.to_string())?;
         let mut found: Vec<_> = items.into_iter().filter(|i| i.original_path() == path).collect();

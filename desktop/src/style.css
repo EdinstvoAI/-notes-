@@ -1239,3 +1239,30 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   .pdf-slide-page:last-child { page-break-after: auto; break-after: auto; }
   .pdf-print-root .note-quick-bar, .pdf-print-root .md-table-tools, .pdf-print-root .md-block-bar, .pdf-print-root .md-img-overlay { display: none !important; }
 }
+
+/* ——— iPadOS / iOS адаптив: safe-area, касания, портретный режим и Split View (#43) ——— */
+body.tauri-ios {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+body.tauri-ios [data-act="dictate"],
+body.tauri-ios .mic-btn { display: none !important; }
+body.tauri-ios .sidebar,
+body.tauri-ios .page,
+body.tauri-ios .overview-scroll { -webkit-overflow-scrolling: touch; }
+body.tauri-ios .section,
+body.tauri-ios .pill,
+body.tauri-ios .row,
+body.tauri-ios .note-qbtn { min-height: 36px; }
+body.tauri-ios .board-canvas { touch-action: none; }
+@media (max-width: 860px) {
+  body.tauri-ios .sidebar { width: 204px; min-width: 184px; }
+  body.tauri-ios .topbar { padding-inline: 12px; gap: 8px; }
+}
+@media (max-width: 680px) {
+  body.tauri-ios .sidebar { width: 168px; min-width: 150px; }
+}

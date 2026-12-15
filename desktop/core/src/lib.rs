@@ -19,6 +19,7 @@ pub mod vault;
 pub use search::Hit;
 pub use tasks::{parse_task, Task};
 pub use vault::{Entry, Folder, Note, Vault, VaultError};
+#[cfg(not(target_os = "ios"))]
 pub use git2;
 
 pub mod sections;

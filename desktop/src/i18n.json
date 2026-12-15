@@ -2190,5 +2190,17 @@
 "открывать отпечатком": {
 "en": "unlock with fingerprint",
 "sr": "otključaj otiskom prsta"
+},
+"заметки, задачи, события": {
+"en": "notes, tasks, events",
+"sr": "beleške, zadaci, događaji"
+},
+"пинкод и face id / touch id": {
+"en": "passcode and face id / touch id",
+"sr": "pin kod i face id / touch id"
+},
+"face id / touch id": {
+"en": "face id / touch id",
+"sr": "face id / touch id"
 }
 }
