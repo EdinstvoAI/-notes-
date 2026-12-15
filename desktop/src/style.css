@@ -1278,9 +1278,10 @@ body.tauri-ios .note-scroll { -webkit-overflow-scrolling: touch; }
 body.tauri-ios .row { height: 34px; }
 body.tauri-ios .board-canvas { touch-action: none; }
 body.tauri-ios .cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; }
-body.tauri-ios .card,
-body.tauri-ios .card svg { width: 100%; height: auto; }
-body.tauri-ios .new-card > .dot { left: 50%; top: 37%; transform: translate(-50%, -50%); }
+body.tauri-ios .card { width: 100%; height: auto; }
+body.tauri-ios .card > svg:first-child { width: 100%; height: auto; }
+body.tauri-ios .new-card > .dot { left: 50%; top: 37%; transform: translate(-50%, -50%); width: 24px; height: 24px; }
+body.tauri-ios .new-card > .dot svg { width: 24px; height: 24px; }
 /* Адаптивный календарь на iPad: шапка и 7-дневная сетка всегда помещаются без горизонтального обрезания */
 body.tauri-ios .cal { padding: 10px 10px 0 10px; }
 body.tauri-ios .cal-head { flex-wrap: wrap; gap: 6px 8px; }
