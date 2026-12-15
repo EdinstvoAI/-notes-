@@ -25,9 +25,42 @@ jobs:
           git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
+      - name: verify macOS toolchain
+        if: matrix.os == 'macos-latest'
+        run: |
+          echo "/usr/bin:/bin:/usr/sbin:/sbin" >> "$GITHUB_PATH"
+          xcode-select -p
+          rustc --version
+          cargo --version
+          node -v
       - run: npm ci
-      - run: npx tauri build --bundles ${{ matrix.os == 'windows-latest' && 'nsis' || 'dmg' }}
+      - name: build Windows NSIS installer
+        if: matrix.os == 'windows-latest'
+        run: npx tauri build --bundles nsis
+      - name: build macOS app and DMG
+        if: matrix.os == 'macos-latest'
+        env:
+          CI: "true"
+        run: |
+          if ! npx tauri build --bundles dmg; then
+            echo "Tauri DMG bundler failed on headless runner; falling back to hdiutil"
+            APP_PATH="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit || true)"
+            if [ -z "$APP_PATH" ]; then
+              npx tauri build --bundles app
+              APP_PATH="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)"
+            fi
+            test -n "$APP_PATH"
+            mkdir -p target/release/bundle/dmg
+            STAGE="$(mktemp -d)"
+            cp -R "$APP_PATH" "$STAGE/"
+            ln -s /Applications "$STAGE/Applications"
+            VER="${GITHUB_REF_NAME#multi-}"; VER="${VER#v}"
+            hdiutil create -volname "notes" -srcfolder "$STAGE" -ov -format UDZO "target/release/bundle/dmg/notes_${VER}_aarch64.dmg"
+            rm -rf "$STAGE"
+          fi
+          ls -lh target/release/bundle/dmg/*.dmg
+          test -s "$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)"
       # Сохраняем оба имени установщика из прежнего релиза, чтобы Actions заменил оба EXE.
       - name: legacy Windows installer name
         if: matrix.os == 'windows-latest'

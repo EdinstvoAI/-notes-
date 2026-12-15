@@ -27,7 +27,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p notes-core
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - run: npm ci && npm run build && node --test tests/editor.test.mjs
 
   ui-tour:
@@ -88,10 +88,41 @@ jobs:
           git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
+      - name: verify macOS toolchain
+        if: matrix.os == 'macos-latest'
+        run: |
+          echo "/usr/bin:/bin:/usr/sbin:/sbin" >> "$GITHUB_PATH"
+          xcode-select -p
+          rustc --version
+          cargo --version
+          node -v
       - run: npm ci
       - run: cargo test -p notes-core
-      - run: npx tauri build
+      - name: build Windows bundle
+        if: matrix.os == 'windows-latest'
+        run: npx tauri build
+      - name: build macOS app and DMG
+        if: matrix.os == 'macos-latest'
+        env:
+          CI: "true"
+        run: |
+          if ! npx tauri build --bundles dmg; then
+            echo "Tauri DMG bundler failed on headless runner; falling back to hdiutil"
+            APP_PATH="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit || true)"
+            if [ -z "$APP_PATH" ]; then
+              npx tauri build --bundles app
+              APP_PATH="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)"
+            fi
+            test -n "$APP_PATH"
+            mkdir -p target/release/bundle/dmg
+            STAGE="$(mktemp -d)"
+            cp -R "$APP_PATH" "$STAGE/"
+            ln -s /Applications "$STAGE/Applications"
+            hdiutil create -volname "notes" -srcfolder "$STAGE" -ov -format UDZO "target/release/bundle/dmg/notes_aarch64.dmg"
+            rm -rf "$STAGE"
+          fi
+          ls -lh target/release/bundle/dmg/*.dmg
       - name: no homebrew libraries
         if: matrix.os == 'macos-latest'
         run: "! otool -L target/release/notes-desktop | grep -E '/opt/homebrew|/usr/local/'"
@@ -102,4 +133,4 @@ jobs:
             desktop/target/release/bundle/nsis/*.exe
             desktop/target/release/bundle/msi/*.msi
             desktop/target/release/bundle/dmg/*.dmg
-          if-no-files-found: warn
+          if-no-files-found: error
