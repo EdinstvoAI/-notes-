@@ -2571,5 +2571,53 @@
   "идеи и презентация": {
     "en": "ideas & presentation",
     "sr": "ideje i prezentacija"
+  },
+  "подключаемые разделы": {
+    "en": "custom sections",
+    "sr": "dodatni odeljci"
+  },
+  "внешние разделы из папки «разделы/» загружаются по требованию и не увеличивают бандл": {
+    "en": "external sections from «разделы/» load on demand with zero bundle overhead",
+    "sr": "spoljni odeljci iz fascikle «разделы/» učitavaju se po potrebi bez povećanja paketa"
+  },
+  "+ подключить": {
+    "en": "+ connect",
+    "sr": "+ dodaj"
+  },
+  "посмотреть релиз": {
+    "en": "view release",
+    "sr": "pogledaj izdanje"
+  },
+  "база знаний": {
+    "en": "knowledge base",
+    "sr": "baza znanja"
+  },
+  "исследования": {
+    "en": "research",
+    "sr": "istraživanja"
+  },
+  "продуктивность": {
+    "en": "productivity",
+    "sr": "produktivnost"
+  },
+  "личное": {
+    "en": "personal",
+    "sr": "lično"
+  },
+  "архитектура папок и базы знаний": {
+    "en": "folder & knowledge architecture",
+    "sr": "arhitektura fascikli i baze znanja"
+  },
+  "разбор и порядок в папках": {
+    "en": "folder cleanup & organization",
+    "sr": "sređivanje i red u fasciklama"
+  },
+  "разбор книг, лекций и статей": {
+    "en": "books, lectures & articles notes",
+    "sr": "beleške iz knjiga, predavanja i članaka"
+  },
+  "дневник и рефлексия": {
+    "en": "daily journal & reflection",
+    "sr": "dnevnik i refleksija"
   }
 }
