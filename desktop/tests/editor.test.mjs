@@ -101,12 +101,16 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, />42</);
 });
 
-test("AI skills catalog covers categories, educational materials, SVG and widgets (#67)", () => {
-  assert.equal(SKILL_CATEGORIES.length, 6);
+test("AI skills catalog covers categories, educational materials, folder knowledge org, SVG and widgets (#67)", () => {
+  assert.equal(SKILL_CATEGORIES.length, 10);
   const study = filterSkills("учёба", "");
   assert.ok(study.length >= 3);
   assert.ok(study.some((s) => s.name === "notes-study-guide"));
   assert.ok(study.some((s) => s.name === "notes-flashcards"));
+
+  const kb = filterSkills("база знаний", "пап");
+  assert.ok(kb.some((s) => s.name === "notes-knowledge-architect"));
+  assert.ok(kb.some((s) => s.name === "notes-folder-audit"));
 
   // Мульти-категорийность и поиск по SVG/диаграммам
   const svg = filterSkills("all", "svg");
