@@ -738,7 +738,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
   box-shadow: inset 0 0 0 1px var(--edge), 0 10px 40px rgba(0, 0, 0, 0.16); display: flex; flex-direction: column; gap: 6px; }
 .board-card h3 { font: 17px "Martian Heading"; font-weight: normal; }
 .board-card > small { font-size: 12px; color: var(--gray); margin-bottom: 10px; }
-@keyframes blur-in { from { opacity: 0; } to { opacity: 1; } }
+/* Убираем дубль @keyframes blur-in — единое определение ниже (#69). */
 .tabs[hidden] { display: none; }
 
 /* ——— mcp: журнал обращений ——— */
@@ -800,6 +800,40 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 @keyframes blur-out { to { opacity: 0; filter: blur(12px); } }
 .blur-out { position: absolute; margin: 0; pointer-events: none; animation: blur-out .45s var(--smooth) forwards; }
 .section span.blur-in { animation-duration: .35s; }
+
+/* Windows 10/11 (WebView2 / DirectComposition, #69):
+   анимирование filter: blur() поверх backdrop-filter/Mica вызывает рывки и мерцания композитора.
+   Заменяем на чистые GPU-композитные opacity + translate3d/scale, сохраняя macOS без изменений. */
+@keyframes win-blur-in {
+  from { opacity: 0; transform: translate3d(0, 5px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes win-blur-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.992); }
+}
+body.tauri-windows .arrive {
+  opacity: 0;
+  filter: none;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+body.tauri-windows .arrived .arrive { opacity: 1; filter: none; transform: translate3d(0, 0, 0); will-change: auto; }
+body.tauri-windows .blur-in { animation: win-blur-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both; will-change: opacity, transform; }
+body.tauri-windows .blur-out { animation: win-blur-out 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards; will-change: opacity, transform; }
+body.tauri-windows .pin-overlay .pin-card { filter: none; opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+body.tauri-windows .pin-overlay.shown .pin-card { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+body.tauri-windows .onboarding:not(.content) .unlock-sheet > :not(.notes-glass-canvas),
+body.tauri-windows .onboarding.step-swap .unlock-sheet > :not(.notes-glass-canvas) { opacity: 0; filter: none; transform: translate3d(0, 6px, 0); }
+body.tauri-windows .onboarding .unlock-sheet > .step-out,
+body.tauri-windows .onboarding.step-swap .unlock-sheet > .step-out { filter: none; animation: win-blur-out 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+body.tauri-windows .onboarding-finale { filter: none; transform: translate3d(0, 8px, 0) scale(1.02); }
+body.tauri-windows .nav-pill { will-change: transform, width; transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+:root.resizing-window *, :root.resizing-window *::before, :root.resizing-window *::after { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .arrive, .blur-in, .blur-out, .unfold, .nav-pill { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
 /* Текст при прокрутке не обрезается по линейке, а растворяется под капсулой пути: 51 пт пусто, 28 пт перехода
    (маска SectionContent на маке, 03.11.2026). */
 .page { -webkit-mask-image: linear-gradient(transparent 0, #000 34px);
