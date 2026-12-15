@@ -2,11 +2,11 @@
 // и «новой папкой», кнопка создания справа сверху). Страницы доски — внутри зоны самого холста.
 // Хранение — обычные Markdown-файлы (`доски/**/*.md`). Нижняя стеклянная панель — по 885:129395.
 
-import type { Api, Folder, Note } from "./api";
-import { icon } from "./icons";
-import { renderLatexMath } from "./math";
-import { blurIn } from "./motion";
-import { buildWidgetIframeDoc, parseWidgetFile, WIDGETS_ROOT } from "./widgets";
+import type { Api, Folder, Note } from "./api.ts";
+import { icon } from "./icons.ts";
+import { renderLatexMath } from "./math.ts";
+import { blurIn } from "./motion.ts";
+import { buildWidgetIframeDoc, parseWidgetFile, WIDGETS_ROOT } from "./widgets.ts";
 
 export type BoardTool =
   | "cursor" | "hand" | "pen" | "fineliner" | "marker" | "eraser"
@@ -21,12 +21,18 @@ export interface BoardItem {
   h: number;
   text: string;
   color?: string;
+  textColor?: string;
+  strokeWidth?: number;
+  rotate?: number;
+  bold?: boolean;
+  italic?: boolean;
 }
 
 export interface BoardStroke {
   id: string;
   kind: "pen" | "fineliner" | "marker";
   color: string;
+  width?: number;
   points: [number, number][];
 }
 
@@ -300,24 +306,53 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
       }
     }
     const strokes = p.strokes.map((s) => {
-      const w = s.kind === "marker" ? 16 : s.kind === "fineliner" ? 4 : 2;
+      const baseW = s.kind === "marker" ? 16 : s.kind === "fineliner" ? 4 : 2;
+      const w = s.width ?? baseW;
       const op = s.kind === "marker" ? 0.36 : 0.92;
       return `<path data-stroke="${esc(s.id)}" d="${strokePath(s.points)}" fill="none" stroke="${esc(s.color)}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
     }).join("");
     svg.innerHTML = `<defs><marker id="board-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="context-stroke" /></marker></defs>${conns}${draft}${strokes}`;
   }
 
+  let activeStrokeWidth = 2;
+  let paletteTarget: "fill" | "text" = "fill";
+
   function paintPalette() {
     const bar = root.querySelector<HTMLElement>(".board-palette");
     if (!bar) return;
-    const show = tool === "pen" || tool === "fineliner" || tool === "marker" || tool === "sticky" || tool === "shape" || selectedId !== null;
+    const isDraw = tool === "pen" || tool === "fineliner" || tool === "marker";
+    const show = isDraw || tool === "sticky" || tool === "shape" || tool === "text" || selectedId !== null;
     bar.hidden = !show;
     if (!show) return;
     const sel = selectedId ? curPage().items.find((i) => i.id === selectedId) : null;
-    const cur = sel?.color ?? activeColor;
-    bar.innerHTML = PALETTE.map((c) =>
+    const isTextOnly = sel?.kind === "text" || (!sel && tool === "text");
+    const effectiveTarget = isTextOnly ? "text" : paletteTarget;
+    const cur = sel ? (effectiveTarget === "text" ? (sel.textColor ?? "#1D1D1F") : (sel.color ?? activeColor)) : activeColor;
+    const dots = PALETTE.map((c) =>
       `<button class="palette-dot${c.toLowerCase() === cur.toLowerCase() ? " active" : ""}" data-color="${c}" style="background:${c}" title="${c}"></button>`
     ).join("");
+    let extras = "";
+    if (isDraw) {
+      const widths = tool === "marker" ? [10, 16, 24] : [2, 4, 8];
+      extras = `<span class="palette-sep"></span>` + widths.map((w, idx) =>
+        `<button class="palette-chip${activeStrokeWidth === w ? " active" : ""}" data-stroke-w="${w}" title="толщина ${w}px">${["S", "M", "L"][idx]}</button>`
+      ).join("");
+    } else if (sel && sel.kind !== "comment" && sel.kind !== "widget") {
+      const targetToggle = sel.kind !== "text"
+        ? `<span class="palette-sep"></span><button class="palette-chip${effectiveTarget === "fill" ? " active" : ""}" data-pal-target="fill" title="цвет фона">фон</button><button class="palette-chip${effectiveTarget === "text" ? " active" : ""}" data-pal-target="text" title="цвет текста">текст</button>`
+        : "";
+      const strokeCtrl = sel.kind === "shape" || sel.kind === "sticky"
+        ? `<span class="palette-sep"></span>${[1, 2, 4].map((w) => `<button class="palette-chip${(sel.strokeWidth ?? 1) === w ? " active" : ""}" data-item-sw="${w}" title="обводка ${w}px">${w}px</button>`).join("")}`
+        : "";
+      const textCtrl = `<span class="palette-sep"></span>`
+        + `<button class="palette-chip${sel.bold ? " active" : ""}" data-item-style="bold" title="жирный"><b>B</b></button>`
+        + `<button class="palette-chip${sel.italic ? " active" : ""}" data-item-style="italic" title="курсив"><i>I</i></button>`
+        + `<button class="palette-chip" data-item-rot="-15" title="повернуть влево">↺</button>`
+        + `<button class="palette-chip" data-item-rot="0" title="сбросить поворот">${sel.rotate ?? 0}°</button>`
+        + `<button class="palette-chip" data-item-rot="15" title="повернуть вправо">↻</button>`;
+      extras = targetToggle + strokeCtrl + textCtrl;
+    }
+    bar.innerHTML = dots + extras;
   }
 
   function paintCanvas() {
@@ -356,7 +391,19 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
           </div>` : ""}
         </div>`;
       }
-      const style = `left:${it.x}px;top:${it.y}px;width:${it.w}px;min-height:${it.h}px;${it.color ? `background:${esc(it.color)};` : ""}`;
+      const styleParts = [
+        `left:${it.x}px`,
+        `top:${it.y}px`,
+        `width:${it.w}px`,
+        `min-height:${it.h}px`,
+        it.color ? `background:${esc(it.color)}` : "",
+        it.textColor ? `color:${esc(it.textColor)}` : "",
+        it.strokeWidth ? `border-width:${it.strokeWidth}px` : "",
+        it.rotate ? `transform:rotate(${it.rotate}deg)` : "",
+        it.bold ? "font-weight:700" : "",
+        it.italic ? "font-style:italic" : "",
+      ].filter(Boolean);
+      const style = styleParts.join(";") + ";";
       if (it.kind === "math") {
         const res = renderLatexMath(it.text || "\\sum_{i=1}^{n} x_i", true);
         return `<div class="board-item kind-math${sel}" data-item="${esc(it.id)}" style="${style}">
@@ -505,9 +552,43 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
         activeColor = col.dataset.color!;
         if (selectedId) {
           const it = curPage().items.find((i) => i.id === selectedId);
-          if (it) { it.color = activeColor; scheduleSave(); paintCanvas(); }
+          if (it) {
+            if (it.kind === "text" || paletteTarget === "text") it.textColor = activeColor;
+            else it.color = activeColor;
+            scheduleSave(); paintCanvas();
+          }
         } else {
           paintPalette();
+        }
+        return;
+      }
+      const palTarget = (e.target as HTMLElement).closest<HTMLElement>("[data-pal-target]");
+      if (palTarget) { paletteTarget = palTarget.dataset.palTarget as "fill" | "text"; paintPalette(); return; }
+      const sw = (e.target as HTMLElement).closest<HTMLElement>("[data-stroke-w]");
+      if (sw) { activeStrokeWidth = Number(sw.dataset.strokeW) || 2; paintPalette(); return; }
+      const itemSw = (e.target as HTMLElement).closest<HTMLElement>("[data-item-sw]");
+      if (itemSw && selectedId) {
+        const it = curPage().items.find((i) => i.id === selectedId);
+        if (it) { it.strokeWidth = Number(itemSw.dataset.itemSw) || 1; scheduleSave(); paintCanvas(); }
+        return;
+      }
+      const itemStyle = (e.target as HTMLElement).closest<HTMLElement>("[data-item-style]");
+      if (itemStyle && selectedId) {
+        const it = curPage().items.find((i) => i.id === selectedId);
+        if (it) {
+          if (itemStyle.dataset.itemStyle === "bold") it.bold = !it.bold;
+          if (itemStyle.dataset.itemStyle === "italic") it.italic = !it.italic;
+          scheduleSave(); paintCanvas();
+        }
+        return;
+      }
+      const itemRot = (e.target as HTMLElement).closest<HTMLElement>("[data-item-rot]");
+      if (itemRot && selectedId) {
+        const it = curPage().items.find((i) => i.id === selectedId);
+        if (it) {
+          const delta = Number(itemRot.dataset.itemRot);
+          it.rotate = delta === 0 ? 0 : (((it.rotate ?? 0) + delta + 180) % 360) - 180;
+          scheduleSave(); paintCanvas();
         }
         return;
       }
@@ -627,7 +708,7 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
       }
       if (tool === "pen" || tool === "fineliner" || tool === "marker") {
         const color = activeColor || (tool === "marker" ? "#FFB84D" : tool === "fineliner" ? "#E54D33" : "#1D1D1F");
-        const stroke: BoardStroke = { id: uid(), kind: tool, color, points: [[wx, wy]] };
+        const stroke: BoardStroke = { id: uid(), kind: tool, color, width: activeStrokeWidth, points: [[wx, wy]] };
         p.strokes.push(stroke);
         paintSvg();
         const move = (me: PointerEvent) => { stroke.points.push(toWorld(stage, me.clientX, me.clientY)); paintSvg(); };
