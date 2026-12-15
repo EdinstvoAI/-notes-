@@ -1214,6 +1214,23 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .tpl-wire .w-tbl i { width: 100%; height: 6px; }
 
 /* Экспорт в PDF (#50) */
+.inapp-docs { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.inapp-docs-search { width: 100%; max-width: 360px; height: 34px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(var(--fg), 0.035); color: var(--ink); font: inherit; outline: none; }
+.inapp-docs-search:focus { border-color: var(--coral); }
+.inapp-docs-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.inapp-docs-nav .pill.on { background: var(--primary); color: var(--on-primary); }
+.inapp-docs-empty { font-size: 12px; color: var(--gray); }
+.inapp-docs-article { padding: 18px 20px; border-radius: 18px; background: rgba(var(--fg), 0.035); border: 1px solid var(--line); user-select: text; }
+.inapp-docs-group { font-size: 11px; color: var(--coral); text-transform: lowercase; margin-bottom: 4px; }
+.inapp-docs-article h2 { font: 20px/1.2 "Martian Heading", "Martian", system-ui; font-weight: normal; margin-bottom: 6px; }
+.inapp-docs-lead { font-size: 12px; color: var(--gray); margin-bottom: 14px; }
+.inapp-docs-body { font-size: 13px; line-height: 1.55; display: flex; flex-direction: column; gap: 10px; }
+.inapp-docs-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.inapp-docs-body code { padding: 1px 5px; border-radius: 6px; background: rgba(var(--fg), 0.07); font-size: 12px; }
+.inapp-docs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.inapp-docs-table th, .inapp-docs-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.inapp-docs-table th { color: var(--gray); font-weight: 500; }
 .pdf-overlay { padding-top: 40px; align-items: flex-start; }
 .pdf-modal { width: min(920px, calc(100vw - 48px)); max-height: calc(100vh - 80px); border-radius: 24px; overflow: hidden;
   background: rgb(var(--bg)); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; }
