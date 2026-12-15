@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { buildPdfDocumentHtml } from "../src/pdf.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,25 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("buildPdfDocumentHtml strips contenteditable and warns on embedded widgets (#76)", () => {
+  const md = [
+    "# Отчёт за квартал",
+    "",
+    "| Метрика | Значение |",
+    "| --- | ---: |",
+    "| Выручка | 120 |",
+    "",
+    "```widget",
+    "id: таймер",
+    "```",
+  ].join("\n");
+  const { html, warnings } = buildPdfDocumentHtml({ title: "Отчёт", kind: "note", markdown: md });
+  assert.match(html, /<h1>Отчёт<\/h1>/);
+  assert.match(html, /<table>/);
+  assert.doesNotMatch(html, /contenteditable=/i);
+  assert.match(html, /class="pdf-block-warn"/);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /таймер/);
 });
