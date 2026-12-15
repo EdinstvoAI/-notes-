@@ -35,13 +35,14 @@ pub struct EventInfo {
     pub color: String,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod mac {
     use super::*;
     use block2::RcBlock;
     use notes_core::calplan::{self, Action, Current, Wanted};
     use objc2::runtime::Bool;
     use objc2::rc::Retained;
+    #[cfg(target_os = "macos")]
     use objc2_app_kit::NSColorSpace;
     use objc2_event_kit::{EKAuthorizationStatus, EKCalendar, EKEntityType, EKEvent, EKEventStore, EKSpan};
     use objc2_foundation::{NSDate, NSError, NSString};
@@ -65,6 +66,7 @@ mod mac {
     /// Системный вопрос «дать доступ к календарю». Ждёт ответа человека; при отказе открывает Системные настройки.
     pub fn request() -> bool {
         if state().access == "denied" {
+            #[cfg(target_os = "macos")]
             let _ = std::process::Command::new("open")
                 .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
                 .spawn();
@@ -76,6 +78,7 @@ mod mac {
         unsafe { s.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&block)) };
         let ok = rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap_or(false);
         drop(s);
+        #[cfg(target_os = "macos")]
         if !ok {
             let _ = std::process::Command::new("open")
                 .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
@@ -85,12 +88,18 @@ mod mac {
     }
 
     fn hex(c: &EKCalendar) -> String {
+        #[cfg(target_os = "macos")]
         unsafe {
             let color = c.color();
-            match color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) {
+            return match color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) {
                 Some(rgb) => format!("#{:02x}{:02x}{:02x}", (rgb.redComponent() * 255.0) as u8, (rgb.greenComponent() * 255.0) as u8, (rgb.blueComponent() * 255.0) as u8),
                 None => "#e54d33".into(),
-            }
+            };
+        }
+        #[cfg(target_os = "ios")]
+        {
+            let _ = c;
+            "#e54d33".into()
         }
     }
 
@@ -167,14 +176,19 @@ mod mac {
     }
 
     pub fn set_color(id: &str, color: &str) -> Result<(), String> {
-        let color = color.strip_prefix('#').filter(|s| s.len() == 6).ok_or("неверный цвет")?;
-        let n = u32::from_str_radix(color, 16).map_err(|_| "неверный цвет")?;
-        let s = store();
-        unsafe {
-            let c = s.calendarWithIdentifier(&NSString::from_str(id)).ok_or("календаря нет")?;
-            let color = objc2_app_kit::NSColor::colorWithSRGBRed_green_blue_alpha(((n >> 16) & 255) as f64 / 255.0, ((n >> 8) & 255) as f64 / 255.0, (n & 255) as f64 / 255.0, 1.0);
-            c.setColor(Some(&color));
-            s.saveCalendar_commit_error(&c, true).map_err(err)
+        #[cfg(target_os = "ios")]
+        { let _ = (id, color); return Ok(()); }
+        #[cfg(target_os = "macos")]
+        {
+            let color = color.strip_prefix('#').filter(|s| s.len() == 6).ok_or("неверный цвет")?;
+            let n = u32::from_str_radix(color, 16).map_err(|_| "неверный цвет")?;
+            let s = store();
+            unsafe {
+                let c = s.calendarWithIdentifier(&NSString::from_str(id)).ok_or("календаря нет")?;
+                let color = objc2_app_kit::NSColor::colorWithSRGBRed_green_blue_alpha(((n >> 16) & 255) as f64 / 255.0, ((n >> 8) & 255) as f64 / 255.0, (n & 255) as f64 / 255.0, 1.0);
+                c.setColor(Some(&color));
+                s.saveCalendar_commit_error(&c, true).map_err(err)
+            }
         }
     }
 
@@ -248,10 +262,10 @@ mod mac {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use mac::*;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 mod other {
     use super::*;
     use notes_core::calplan::Wanted;
@@ -273,5 +287,5 @@ mod other {
     pub fn sync(_: &[Wanted], _: Option<&str>, _: u32, _: &Path) -> Result<usize, String> { Ok(0) }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub use other::*;

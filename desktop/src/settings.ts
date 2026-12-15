@@ -119,7 +119,7 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
     }
   }
   const availability = (name: string) => errors.has(name) ? later("не удалось загрузить") : later("загружаем…");
-  const isMac = document.body.classList.contains("tauri-macos");
+  const isMac = document.body.classList.contains("tauri-macos") || document.body.classList.contains("tauri-ios");
 
   function body(): string {
     switch (page) {
