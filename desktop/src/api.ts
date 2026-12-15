@@ -146,7 +146,13 @@ async function tauriApi(): Promise<Api> {
     githubCancel: () => invoke<void>("github_cancel"),
     githubSignOut: () => invoke<void>("github_sign_out"),
     githubSync: (date) => invoke<PullResult>("github_sync", { date }),
-    openGithub: (url) => invoke<void>("open_github", { url }),
+    openGithub: async (url) => {
+      if (document.body.classList.contains("tauri-ios")) {
+        window.open(url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      await invoke<void>("open_github", { url });
+    },
     async exportIcs() {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const path = await save({ defaultPath: "notes.ics", filters: [{ name: "iCalendar", extensions: ["ics"] }], title: "Задачи для календаря" });

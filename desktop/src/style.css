@@ -1242,26 +1242,26 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 
 /* ——— iPadOS / iOS адаптив: safe-area, касания, портретный режим и Split View (#43) ——— */
 body.tauri-ios {
-  --ios-top: env(safe-area-inset-top, 20px);
+  --ios-top: max(env(safe-area-inset-top, 24px), 34px);
   --ios-bot: env(safe-area-inset-bottom, 16px);
-  --sb-w: 228px;
+  --sb-w: 224px;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   height: 100dvh;
 }
 body.tauri-ios #app { min-width: 0; height: 100dvh; }
-body.tauri-ios .slats { height: calc(86px + var(--ios-top)); }
-body.tauri-ios .topbar { top: calc(12px + var(--ios-top)); padding: 0 14px; }
-body.tauri-ios .brand { flex: 0 1 300px; min-width: 170px; width: auto; }
-body.tauri-ios .search { left: 108px; right: 10px; }
+body.tauri-ios .slats { height: calc(84px + var(--ios-top)); }
+body.tauri-ios .topbar { top: calc(10px + var(--ios-top)); padding: 0 14px; }
+body.tauri-ios .brand { flex: 0 1 280px; min-width: 164px; width: auto; }
+body.tauri-ios .search { left: 104px; right: 10px; }
 body.tauri-ios .keycap { display: none; }
 body.tauri-ios .sections { margin-left: 10px; margin-right: 10px; padding: 0 8px; gap: 4px; }
 body.tauri-ios .sidebar-sheet,
-body.tauri-ios .sidebar { left: 14px; top: calc(74px + var(--ios-top)); bottom: 0; width: var(--sb-w); padding-bottom: calc(28px + var(--ios-bot)); }
+body.tauri-ios .sidebar { left: 14px; top: calc(70px + var(--ios-top)); bottom: 0; width: var(--sb-w); padding-bottom: calc(28px + var(--ios-bot)); }
 body.tauri-ios .sheet,
-body.tauri-ios .content { left: calc(var(--sb-w) + 26px); right: 14px; top: calc(74px + var(--ios-top)); bottom: 0; }
+body.tauri-ios .content { left: calc(var(--sb-w) + 26px); right: 14px; top: calc(70px + var(--ios-top)); bottom: 0; }
+body.tauri-ios .crumb { left: calc(var(--sb-w) + 40px); top: calc(84px + var(--ios-top)); }
 body.tauri-ios .board-dock { bottom: calc(16px + var(--ios-bot)); }
-body.tauri-ios .crumb { left: calc(var(--sb-w) + 40px); top: calc(88px + var(--ios-top)); }
 body.tauri-ios [data-act="dictate"],
 body.tauri-ios .mic-btn { display: none !important; }
 body.tauri-ios .sidebar,
@@ -1270,21 +1270,41 @@ body.tauri-ios .overview-scroll,
 body.tauri-ios .note-scroll { -webkit-overflow-scrolling: touch; }
 body.tauri-ios .row { height: 34px; }
 body.tauri-ios .board-canvas { touch-action: none; }
-body.tauri-ios .cards { grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 18px; }
+body.tauri-ios .cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; }
 body.tauri-ios .card,
 body.tauri-ios .card svg { width: 100%; height: auto; }
+body.tauri-ios .new-card > .dot { left: 50%; top: 37%; transform: translate(-50%, -50%); }
+/* Адаптивный календарь на iPad: шапка и 7-дневная сетка всегда помещаются без горизонтального обрезания */
+body.tauri-ios .cal { padding: 10px 10px 0 10px; }
+body.tauri-ios .cal-head { flex-wrap: wrap; gap: 6px 8px; }
+body.tauri-ios .cal-head h1 { font-size: 19px; line-height: 28px; }
+body.tauri-ios .cal-controls { flex-wrap: wrap; gap: 4px; }
+body.tauri-ios .cal-today { height: 30px; padding: 0 10px; font-size: 12px; }
+body.tauri-ios .cal-modes { height: 30px; padding: 3px; }
+body.tauri-ios .cal-mode { height: 24px; padding: 0 8px; font-size: 11px; }
+body.tauri-ios .cal-body { margin-top: 10px; }
+body.tauri-ios .cal-heads,
+body.tauri-ios .cal-allday { grid-template-columns: 42px repeat(var(--n), minmax(0, 1fr)); }
+body.tauri-ios .cal-hour { left: 42px; }
+body.tauri-ios .cal-hour small { left: -42px; width: 38px; font-size: 10px; }
+body.tauri-ios .cal-cols { left: 42px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+body.tauri-ios .cal-day { padding: 0 2px 6px; min-width: 0; }
+body.tauri-ios .cal-day b { font-size: 13px; }
+body.tauri-ios .cal-month-names,
+body.tauri-ios .cal-month-grid { gap: 2px; }
+body.tauri-ios .cal-cell { height: 58px; padding: 4px; }
 @media (max-width: 920px) {
-  body.tauri-ios { --sb-w: 196px; }
-  body.tauri-ios .brand { flex: 0 1 220px; min-width: 148px; }
+  body.tauri-ios { --sb-w: 192px; }
+  body.tauri-ios .brand { flex: 0 1 210px; min-width: 140px; }
   body.tauri-ios .logo { left: 12px; font-size: 14px; }
-  body.tauri-ios .search { left: 96px; }
-  body.tauri-ios .note-head { padding: 72px 18px 40px; }
-  body.tauri-ios .overview-head { padding: 74px 18px 36px; }
-  body.tauri-ios .note-scroll { padding: 185px 18px 60px; }
-  body.tauri-ios .overview-scroll { padding: 165px 18px 60px; }
+  body.tauri-ios .search { left: 94px; }
+  body.tauri-ios .note-head { padding: 68px 18px 36px; }
+  body.tauri-ios .overview-head { padding: 70px 18px 32px; }
+  body.tauri-ios .note-scroll { padding: 180px 18px 60px; }
+  body.tauri-ios .overview-scroll { padding: 160px 18px 60px; }
 }
 @media (max-width: 680px) {
-  body.tauri-ios { --sb-w: 156px; }
-  body.tauri-ios .brand { flex: 0 1 160px; min-width: 120px; }
+  body.tauri-ios { --sb-w: 152px; }
+  body.tauri-ios .brand { flex: 0 1 154px; min-width: 116px; }
   body.tauri-ios .search span { display: none; }
 }

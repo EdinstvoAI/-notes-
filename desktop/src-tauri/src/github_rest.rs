@@ -352,6 +352,21 @@ pub fn sync_vault(
     }
 }
 
+fn parse_iso8601_unix(s: &str) -> i64 {
+    // Формат GitHub: "2026-12-15T20:44:34Z"
+    let b = s.as_bytes();
+    if b.len() < 19 { return 0; }
+    let num = |a: usize, len: usize| -> Option<i64> { std::str::from_utf8(&b[a..a + len]).ok()?.parse().ok() };
+    let (Some(y), Some(m), Some(d), Some(hh), Some(mm), Some(ss)) = (num(0, 4), num(5, 2), num(8, 2), num(11, 2), num(14, 2), num(17, 2)) else { return 0 };
+    let y_adj = y - i64::from(m <= 2);
+    let era = y_adj.div_euclid(400);
+    let yoe = y_adj - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    days * 86_400 + hh * 3600 + mm * 60 + ss
+}
+
 /// История коммитов репозитория на GitHub для экрана «Синхронизация» на iPadOS.
 pub fn history(repo: &str, token: &str, limit: usize) -> Result<Vec<Version>, String> {
     let url = format!("https://api.github.com/repos/{repo}/commits?sha=main&per_page={limit}");
@@ -361,10 +376,11 @@ pub fn history(repo: &str, token: &str, limit: usize) -> Result<Vec<Version>, St
         for item in list {
             let id = item["sha"].as_str().unwrap_or("").to_string();
             let message = item["commit"]["message"].as_str().unwrap_or("").lines().next().unwrap_or("").to_string();
+            let date = item["commit"]["author"]["date"].as_str().map(parse_iso8601_unix).unwrap_or(0);
             let parents = item["parents"].as_array().map(|ps| {
                 ps.iter().filter_map(|p| p["sha"].as_str().map(str::to_string)).collect()
             }).unwrap_or_default();
-            out.push(Version { id, message, date: 0, parents, files: Vec::<Change>::new() });
+            out.push(Version { id, message, date, parents, files: Vec::<Change>::new() });
         }
     }
     Ok(out)

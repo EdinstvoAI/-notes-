@@ -6,6 +6,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { icon } from "./icons";
+import { isIOS } from "./platform";
 
 interface Change { path: string; kind: "added" | "modified" | "deleted" }
 interface Version { id: string; message: string; date: number; parents: string[]; files: Change[] }
@@ -99,7 +100,12 @@ export async function mountSync(root: HTMLElement, sidebar: HTMLElement, host: S
     const problem = host.error();
     const c = st.commits.find((v) => v.id === st.selected);
     root.innerHTML = !st.repo ? `<div class="settings">${head("истории нет", "включи git в настройках → синхронизация")}</div>`
-      : !st.commits.length ? `<div class="settings">${head("версий пока нет", "приложение сохраняет версию по расписанию")}</div>`
+      : !st.commits.length ? `<div class="settings">${head(
+          isIOS && !st.remote ? "подключи github" : "версий пока нет",
+          isIOS && !st.remote
+            ? "на ipad синхронизация идёт через github: открой настройки → синхронизация → войти"
+            : "приложение сохраняет версию по расписанию"
+        )}${st.remote ? `<div style="margin-top:16px"><button class="pill" data-push>синхронизировать сейчас</button></div>` : ""}</div>`
       : st.board ? board()
       : c ? `<div class="settings">
           ${problem ? `<div class="sync-problem"><span>${esc(problem)}</span><button class="pill" data-push>отправить сейчас</button></div>` : ""}
