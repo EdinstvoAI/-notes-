@@ -99,3 +99,14 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
 });
+
+test("renders diagrams, two-column grid, ordered lists and inline formatting in slides (#71)", () => {
+  const cols = renderSlideHTML("<!-- layout: columns -->\n## План\n\n1. *Шаг* один\n:::\n- ~~старое~~ **новое**");
+  assert.match(cols, /class="slide-cols"/);
+  assert.match(cols, /<ol><li><em>Шаг<\/em> один<\/li><\/ol>/);
+  assert.match(cols, /<del>старое<\/del> <strong>новое<\/strong>/);
+
+  const diag = renderSlideHTML("## Схема\n\n```mermaid\nflowchart LR\n  A[Старт] --> B[Финиш]\n```");
+  assert.match(diag, /class="slide-diagram"/);
+  assert.match(diag, /<svg class="mermaid-svg"/);
+});
