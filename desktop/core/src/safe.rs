@@ -24,7 +24,7 @@ pub enum Kind {
     Secret,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub id: String,
     pub kind: Kind,
@@ -36,6 +36,18 @@ pub struct Item {
     pub note: String,
     /// Секунды от 1 января 2001 — как `Date` в JSON Swift.
     pub modified: f64,
+}
+
+impl std::fmt::Debug for Item {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Item")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("title", &self.title)
+            .field("secret", &"[REDACTED]")
+            .field("modified", &self.modified)
+            .finish()
+    }
 }
 
 impl Item {
@@ -80,10 +92,27 @@ pub fn uuid() -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
+fn zeroize_bytes(buf: &mut [u8]) {
+    for b in buf.iter_mut() {
+        unsafe { std::ptr::write_volatile(b, 0); }
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+fn validate_safe_file(file: &str) -> Result<(), Failure> {
+    if file == FILE || file == CODES_FILE {
+        Ok(())
+    } else {
+        Err(Failure::Io("недопустимый путь файла сейфа".into()))
+    }
+}
+
 fn key(password: &str, salt: &[u8]) -> aead::LessSafeKey {
     let mut k = [0u8; 32];
     pbkdf2::derive(pbkdf2::PBKDF2_HMAC_SHA256, NonZeroU32::new(ITERATIONS).unwrap(), salt, password.as_bytes(), &mut k);
-    aead::LessSafeKey::new(aead::UnboundKey::new(&aead::AES_256_GCM, &k).unwrap())
+    let unbound = aead::UnboundKey::new(&aead::AES_256_GCM, &k).unwrap();
+    zeroize_bytes(&mut k);
+    aead::LessSafeKey::new(unbound)
 }
 
 /// Соль и nonce новые на каждую запись.
@@ -104,36 +133,66 @@ pub fn open(data: &[u8], password: &str) -> Result<Vec<Item>, Failure> {
     let mut body = data[34..].to_vec();
     // Неверный ключ и подмена файла неотличимы: тег GCM не сходится.
     let json = key(password, salt).open_in_place(nonce, aead::Aad::empty(), &mut body).map_err(|_| Failure::WrongPassword)?;
-    serde_json::from_slice(json).map_err(|_| Failure::Damaged)
+    let res = serde_json::from_slice(json).map_err(|_| Failure::Damaged);
+    zeroize_bytes(&mut body);
+    res
 }
 
-/// None — файла нет.
+/// None — файла действительно нет (NotFound). Прочие ошибки ввода-вывода не скрываем (#73).
 pub fn load(vault: &Path, file: &str, password: &str) -> Result<Option<Vec<Item>>, Failure> {
+    validate_safe_file(file)?;
     match std::fs::read(vault.join(file)) {
         Ok(data) => open(&data, password).map(Some),
-        Err(_) => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Failure::Io(format!("не удалось прочитать файл сейфа: {}", e.kind()))),
     }
 }
 
 pub fn save(items: &[Item], vault: &Path, file: &str, password: &str) -> Result<(), Failure> {
+    validate_safe_file(file)?;
     let path = vault.join(file);
-    let io = |e: std::io::Error| Failure::Io(e.to_string());
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(io)?;
-    // Атомарно: сначала рядом, потом на место — оборванная запись не портит сейф.
-    let tmp = path.with_extension("enc.tmp");
-    std::fs::write(&tmp, seal(items, password)).map_err(io)?;
-    std::fs::rename(&tmp, &path).map_err(io)
+    let io = |e: std::io::Error| Failure::Io(format!("ошибка записи сейфа: {}", e.kind()));
+    let parent = path.parent().ok_or_else(|| Failure::Io("нет родительской папки сейфа".into()))?;
+    std::fs::create_dir_all(parent).map_err(io)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+    }
+    // Атомарно: сначала во временный файл с правами 0600, потом rename на место (#73).
+    let tmp = path.with_extension(format!("enc.{}.tmp", uuid()));
+    let sealed = seal(items, password);
+    if let Err(e) = std::fs::write(&tmp, sealed) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(io(e));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(io(e));
+    }
+    Ok(())
 }
 
 pub fn exists(vault: &Path, file: &str) -> bool {
-    vault.join(file).exists()
+    validate_safe_file(file).is_ok() && vault.join(file).exists()
 }
 
 /// Ключи сейфа: свой мастер-пароль — один для обоих файлов; созданный приложением — два случайных.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Keys {
     pub safe: String,
     pub codes: String,
+}
+
+impl std::fmt::Debug for Keys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Keys").field("safe", &"[REDACTED]").field("codes", &"[REDACTED]").finish()
+    }
 }
 
 impl Keys {

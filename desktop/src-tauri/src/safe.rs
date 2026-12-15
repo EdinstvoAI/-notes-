@@ -127,6 +127,10 @@ pub async fn safe_state(app: tauri::AppHandle) -> Result<SafeState, String> {
 #[tauri::command]
 pub fn safe_create(password: Option<String>, state: State<AppState>) -> Result<(), String> {
     let root = root(&state)?;
+    let local = home(&root)?;
+    if safe::exists(&local, safe::FILE) || safe::exists(&local, safe::CODES_FILE) || safe::exists(&root, safe::FILE) || safe::exists(&root, safe::CODES_FILE) {
+        return Err("сейф уже существует — открой его вместо повторного создания".into());
+    }
     let keys = match &password {
         Some(p) => Keys { safe: p.clone(), codes: p.clone() },
         None => {
@@ -175,11 +179,20 @@ pub async fn safe_unlock_hello(window: tauri::WebviewWindow, state: State<'_, Ap
 
 #[tauri::command]
 pub fn safe_lock() {
-    *OPEN.lock().unwrap() = None;
+    let mut guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(mut open) = guard.take() {
+        open.keys.safe.clear();
+        open.keys.codes.clear();
+        for item in &mut open.items {
+            item.secret.clear();
+        }
+        open.items.clear();
+    }
 }
 
 fn with_open<T>(f: impl FnOnce(&mut Open) -> Result<T, String>) -> Result<T, String> {
-    f(OPEN.lock().unwrap().as_mut().ok_or("сейф закрыт")?)
+    let mut guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.as_mut().ok_or("сейф закрыт")?)
 }
 
 #[tauri::command]
@@ -211,10 +224,21 @@ pub fn safe_delete(id: String) -> Result<(), String> {
     })
 }
 
-/// Перенос из CSV (Пароли Apple, Edge, Chrome). Возвращает, сколько записей.
+/// Перенос из CSV (Пароли Apple, Edge, Chrome). Возвращает, сколько записей (#73: проверяем доступ, расширение и лимит до чтения файла).
 #[tauri::command]
 pub fn safe_import(path: String) -> Result<usize, String> {
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    if OPEN.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+        return Err("сейф закрыт".into());
+    }
+    let p = std::path::Path::new(&path);
+    if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
+        return Err("для импорта поддерживаются только файлы .csv".into());
+    }
+    let meta = std::fs::metadata(p).map_err(|_| "не удалось открыть файл для импорта".to_string())?;
+    if meta.len() > 10 * 1024 * 1024 {
+        return Err("файл импорта слишком большой (лимит 10 МБ)".into());
+    }
+    let text = std::fs::read_to_string(p).map_err(|_| "не удалось прочитать файл импорта".to_string())?;
     let new = safe::import_csv(&text);
     with_open(|o| {
         let n = new.len();

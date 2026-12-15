@@ -29,6 +29,7 @@
 | Задача | Читать |
 |---|---|
 | всё про порт: замены, грабли, задачи, журнал | [docs/WINDOWS.md](docs/WINDOWS.md) |
+| аудит безопасности сейфа | [docs/SAFE_AUDIT.md](docs/SAFE_AUDIT.md) |
 | формат хранилища: git, синхронизация, задачи, поиск, надиктовка | [docs/CONTEXT.md](docs/CONTEXT.md) |
 | вёрстка, тексты, анимации, Figma | [docs/UI.md](docs/UI.md) |
 | первый вход, пинкод | [docs/ONBOARDING.md](docs/ONBOARDING.md) |

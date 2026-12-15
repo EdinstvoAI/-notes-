@@ -76,3 +76,37 @@ fn two_files_and_split() {
     assert!(is_weak("qwerty") && !is_weak("Correct-horse-9"));
     assert_eq!(generate(20).len(), 20);
 }
+
+/// #73: регрессионные тесты аудита безопасности сейфа (отсутствие утечки секретов в Debug,
+/// запрет path traversal, сохранение прав 0600 на Unix, явные ошибки IO).
+#[test]
+fn security_audit_regressions() {
+    let item = Item { secret: "SuperSecretPass!99".into(), ..Item::new(Kind::Login, "mail") };
+    let keys = Keys { safe: "MasterKeyAlpha123".into(), codes: "CodesKeyBeta456".into() };
+    let dbg_item = format!("{item:?}");
+    let dbg_keys = format!("{keys:?}");
+    assert!(!dbg_item.contains("SuperSecretPass!99"));
+    assert!(dbg_item.contains("[REDACTED]"));
+    assert!(!dbg_keys.contains("MasterKeyAlpha123"));
+    assert!(!dbg_keys.contains("CodesKeyBeta456"));
+
+    // Path traversal в save/load запрещён
+    let d = tempfile::tempdir().unwrap();
+    assert!(save(&[item.clone()], d.path(), "../escape.enc", "pw").is_err());
+    assert!(load(d.path(), "../escape.enc", "pw").is_err());
+    assert!(!exists(d.path(), "../escape.enc"));
+
+    // Права доступа 0600 на Unix
+    save(&[item], d.path(), FILE, "pw").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(d.path().join(FILE)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    // Каждый seal использует уникальные соль и nonce
+    let a = seal(&[], "pw");
+    let b = seal(&[], "pw");
+    assert_ne!(&a[6..34], &b[6..34]);
+}
