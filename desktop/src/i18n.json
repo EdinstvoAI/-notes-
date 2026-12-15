@@ -2619,5 +2619,53 @@
   "дневник и рефлексия": {
     "en": "daily journal & reflection",
     "sr": "dnevnik i refleksija"
+  },
+  "справка внутри приложения, работает офлайн": {
+    "en": "in-app reference, works offline",
+    "sr": "pomoć unutar aplikacije, radi oflajn"
+  },
+  "поиск по документации…": {
+    "en": "search documentation…",
+    "sr": "pretraga dokumentacije…"
+  },
+  "загружаем документацию…": {
+    "en": "loading documentation…",
+    "sr": "učitavanje dokumentacije…"
+  },
+  "О приложении и файлах": {
+    "en": "About & files",
+    "sr": "O aplikaciji i fajlovima"
+  },
+  "Заметки, таблицы, формулы и связи": {
+    "en": "Notes, tables, formulas & links",
+    "sr": "Beleške, tabele, formule i veze"
+  },
+  "Схемы в заметках и доски": {
+    "en": "Diagrams & boards",
+    "sr": "Dijagrami i table"
+  },
+  "Презентации": {
+    "en": "Presentations",
+    "sr": "Prezentacije"
+  },
+  "Виджеты и AI / MCP": {
+    "en": "Widgets & AI / MCP",
+    "sr": "Vidžeti i AI / MCP"
+  },
+  "Задачи, календарь, надиктовка и видео": {
+    "en": "Tasks, calendar, dictation & video",
+    "sr": "Zadaci, kalendar, diktiranje i video"
+  },
+  "Синхронизация Git, Сейф и приватность": {
+    "en": "Git sync, Safe & privacy",
+    "sr": "Git sinhronizacija, sef i privatnost"
+  },
+  "Горячие клавиши": {
+    "en": "Keyboard shortcuts",
+    "sr": "Prečice na tastaturi"
+  },
+  "Форматы, виджеты и подключаемые разделы": {
+    "en": "Formats, widgets & custom sections",
+    "sr": "Formati, vidžeti i dodatni odeljci"
   }
 }
