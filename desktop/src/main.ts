@@ -795,24 +795,33 @@ function animateTheme() {
   themeTimer = window.setTimeout(() => {
     root.classList.remove("theming");
     refreshGlass();
-  }, 600);
+  }, 280);
+}
+function syncWidgetThemes(dark: boolean) {
+  const theme = dark ? "dark" : "light";
+  document.querySelectorAll<HTMLIFrameElement>("iframe.widget-frame, iframe.board-widget-frame").forEach((frame) => {
+    frame.contentWindow?.postMessage({ type: "notes-theme", theme }, "*");
+  });
 }
 function applyPrefs(next: Prefs) {
   const root = document.documentElement;
   const nextDark = next.theme === "dark" || (next.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  if (!forced && isDark() !== nextDark) animateTheme();
+  const changed = !forced && isDark() !== nextDark;
+  if (changed) animateTheme();
   prefs = next;
   if (!forced) {
     if (next.theme === "light" || next.theme === "dark") root.dataset.theme = next.theme;
     else delete root.dataset.theme;
   }
+  syncWidgetThemes(isDark());
   setLanguage(languageFor(next.uiLanguage));
   if (backend?.inTauri) void import("@tauri-apps/api/core").then(({ invoke }) => invoke("set_app_icon", { dark: isDark() }).catch(() => {}));
   if (backend?.inTauri) void trayIcon();
   root.style.setProperty("--note-size", `${next.textSize ?? 15}px`);
   root.style.setProperty("--note-grow", `${(next.textSize ?? 15) - 15}px`);
   document.querySelectorAll<HTMLElement>(".note-text").forEach((e) => (e.spellcheck = next.spellcheck ?? true));
-  paintSlats();
+  if (changed) requestAnimationFrame(() => paintSlats());
+  else paintSlats();
 }
 
 // ——— история в git: версия по расписанию, статус — в капсуле шапки ———

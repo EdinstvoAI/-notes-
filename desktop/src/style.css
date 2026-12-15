@@ -601,7 +601,34 @@ button { font: inherit; color: inherit; letter-spacing: inherit; background: non
 .preview-body pre { white-space: pre-wrap; user-select: text; font: 13px/1.5 ui-monospace, monospace; }
 
 /* Плавная смена темы (ThemeCrossfade на маке). */
-.theming, .theming * { transition: background-color .5s ease-in-out, color .5s ease-in-out, box-shadow .5s ease-in-out, border-color .5s ease-in-out !important; }
+/* Плавное переключение светлой/тёмной темы (#60): только ключевые поверхности и без тяжёлого box-shadow. */
+.theming body,
+.theming .sheet,
+.theming .sidebar,
+.theming .top-bar,
+.theming .capsule,
+.theming .pill,
+.theming .row,
+.theming .settings-row,
+.theming .card,
+.theming .note-text,
+.theming .search-box,
+.theming .pdf-modal,
+.theming .slide-card,
+.theming .board-canvas,
+.theming button,
+.theming input,
+.theming textarea {
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theming body, .theming .sheet, .theming .sidebar, .theming .top-bar, .theming .capsule,
+  .theming .pill, .theming .row, .theming .settings-row, .theming .card, .theming .note-text,
+  .theming .search-box, .theming .pdf-modal, .theming .slide-card, .theming .board-canvas,
+  .theming button, .theming input, .theming textarea { transition: none !important; }
+}
 
 .cal-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 .cal-card-actions { display: flex; gap: 6px; margin-top: 10px; }
