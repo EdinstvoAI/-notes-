@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Api, Prefs } from "./api";
+import { describeCalendarAccess } from "./calendar-status";
 import { icon, type Glyph } from "./icons";
 import { choosePin, lockApi, type LockState } from "./lock";
 import { os, hello } from "./platform";
@@ -159,22 +160,21 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
         return row("папка шаблонов", templateCount ? `${templateCount} ${templateCount % 10 === 1 && templateCount % 100 !== 11 ? "шаблон" : [2, 3, 4].includes(templateCount % 10) && ![12, 13, 14].includes(templateCount % 100) ? "шаблона" : "шаблонов"}` : "пока пусто, добавь сюда файлы .md", pill("templates", "открыть"))
           + note("внутри шаблона подставятся {{дата}}, {{время}} и {{название}}")
           + row("заметка на каждый день", "создавать при запуске в «дневник» из шаблона «день»", toggle("daily", prefs.daily ?? false));
-      case "calendar":
-        const calendarDescription = !calendarAccess
-          ? errors.has("calendar") ? "не удалось проверить системное разрешение" : "проверяем системное разрешение…"
-          : calendarAccess.access === "full" ? "события и задачи синхронизируются с Apple Calendar"
-          : calendarAccess.access === "denied" ? "разреши доступ в системных настройках Mac"
-          : "разреши приложению читать и создавать события";
-        const calendarAction = !calendarAccess
-          ? later(errors.has("calendar") ? "повторить проверку" : "проверяем…")
-          : calendarAccess.access === "full" ? granted("доступ есть")
-          : pill("calendar-access", calendarAccess.access === "denied" ? "открыть настройки" : "дать доступ");
+      case "calendar": {
+        const cal = describeCalendarAccess(isMac, calendarAccess, errors.has("calendar"));
+        const calendarAction = cal.badgeKind === "granted"
+          ? granted(cal.badgeText)
+          : cal.badgeKind === "pending"
+            ? later(cal.badgeText)
+            : pill(cal.actionId!, cal.badgeText);
         return row("календарь в приложении", "показывает задачи с датой из заметок", granted("включено"))
-          + (isMac ? row("календарь apple", calendarDescription, calendarAction)
-            : row("календарь windows и outlook", "выгрузить задачи с датой в файл .ics", pill("ics", "сохранить .ics")))
+          + row(cal.title, cal.description, calendarAction)
+          + (isMac ? "" : row("календарь windows и outlook", "выгрузить задачи с датой в файл .ics", pill("ics", "сохранить .ics")))
+          + (cal.unavailableNote ? note(cal.unavailableNote) : "")
           + `<div class="caption-line">задачи из папок</div>`
           + folders.map((f) => row(esc(f), "показывать задачи из этой папки", toggle(`folder:${f}`, !(prefs.excludedFolders ?? []).includes(f)))).join("")
           + note(isMac ? "" : "для календаря windows и outlook сохрани файл .ics и открой его");
+      }
       case "dictation": {
         // Как DictationPage на маке: хоткей, язык, вставка, длина, модели строками, спикеры.
         const microphoneDescription = !microphoneAccess
@@ -256,8 +256,21 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
     if (b.dataset.set === "retry") { if (!pending.size) loadData(); return; }
     if (b.dataset.set === "calendar-access") {
       await invoke("cal_request").catch(() => {});
-      calendarAccess = await invoke<typeof calendarAccess>("cal_state").catch(() => calendarAccess);
+      try {
+        calendarAccess = await invoke<typeof calendarAccess>("cal_state");
+        errors.delete("calendar");
+      } catch {
+        calendarAccess = null;
+        errors.add("calendar");
+      }
       render();
+      return;
+    }
+    if (b.dataset.set === "calendar-retry") {
+      errors.delete("calendar");
+      calendarAccess = null;
+      render();
+      load("calendar", invoke<typeof calendarAccess>("cal_state"), value => { calendarAccess = value; });
       return;
     }
     if (b.dataset.set === "microphone-access") {
@@ -424,6 +437,17 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
     blurIn(root);
     render();
   };
+  // Обновляем статус системных разрешений при возврате в окно после Системных настроек (#63).
+  const onFocus = () => {
+    if (!root.isConnected) { removeEventListener("focus", onFocus); return; }
+    if (!host.backend.inTauri) return;
+    if (page === "calendar") {
+      invoke<typeof calendarAccess>("cal_state").then((v) => { calendarAccess = v; errors.delete("calendar"); render(); }).catch(() => {});
+    } else if (page === "dictation") {
+      invoke<typeof microphoneAccess>("microphone_state").then((v) => { microphoneAccess = v; errors.delete("microphone"); render(); }).catch(() => {});
+    }
+  };
+  addEventListener("focus", onFocus);
   render();
   loadData();
 }

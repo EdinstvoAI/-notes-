@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { describeCalendarAccess } from "../src/calendar-status.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,22 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("describeCalendarAccess reports accurate status for macOS and Windows (#63)", () => {
+  const win = describeCalendarAccess(false, null, false);
+  assert.equal(win.badgeKind, "granted");
+  assert.match(win.description, /Windows/);
+
+  const macFull = describeCalendarAccess(true, { supported: true, access: "full" }, false);
+  assert.equal(macFull.badgeKind, "granted");
+
+  const macDenied = describeCalendarAccess(true, { supported: true, access: "denied" }, false);
+  assert.equal(macDenied.badgeKind, "action");
+  assert.ok(macDenied.unavailableNote);
+
+  // Ошибка проверки НЕ должна отображаться как выданный доступ
+  const macErr = describeCalendarAccess(true, null, true);
+  assert.equal(macErr.badgeKind, "retry");
+  assert.equal(macErr.actionId, "calendar-retry");
 });
