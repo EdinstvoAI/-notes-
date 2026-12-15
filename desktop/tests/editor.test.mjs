@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editorHTML, renderMermaidSVG } from "../src/editor.ts";
+import { canMovePath } from "../src/drag.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -98,4 +99,13 @@ test("renders GFM tables and LaTeX math in presentation slides (#54, #56)", () =
   assert.match(html, /<table class="slide-table">/);
   assert.match(html, /<msup>/);
   assert.match(html, />42</);
+});
+
+test("canMovePath blocks cyclic folder moves and same-parent no-ops (#75)", () => {
+  assert.equal(canMovePath("Проекты/план.md", "Работа"), true);
+  assert.equal(canMovePath("Проекты/план.md", ""), true);
+  assert.equal(canMovePath("Проекты/план.md", "Проекты"), false);
+  assert.equal(canMovePath("Проекты", "Проекты"), false);
+  assert.equal(canMovePath("Проекты", "Проекты/Дизайн"), false);
+  assert.equal(canMovePath("Проекты/Дизайн", "Архив"), true);
 });

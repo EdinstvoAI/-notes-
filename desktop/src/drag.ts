@@ -11,12 +11,26 @@ export interface DragHost {
   copyIn(paths: string[], folder: string): Promise<void>;
 }
 
-const THRESHOLD = 5;
+const THRESHOLD = 6;
+
+/**
+ * Проверяет, допустим ли перенос `sourcePath` в папку `targetFolder` ("" — корень).
+ * Запрещает циклическое вложение папки в саму себя/подпапку и бессмысленный перенос в текущего родителя (#75).
+ */
+export function canMovePath(sourcePath: string, targetFolder: string): boolean {
+  const src = sourcePath.replace(/^\/+|\/+$/g, "");
+  const dst = targetFolder.replace(/^\/+|\/+$/g, "");
+  if (!src) return false;
+  if (dst === src || dst.startsWith(`${src}/`)) return false;
+  const currentParent = src.includes("/") ? src.slice(0, src.lastIndexOf("/")) : "";
+  if (currentParent === dst) return false;
+  return true;
+}
 
 function folderAt(x: number, y: number): string | null {
   const el = document.elementFromPoint(x, y) as HTMLElement | null;
-  const row = el?.closest<HTMLElement>("[data-folder]");
-  if (row) return row.dataset.folder ?? "";
+  const target = el?.closest<HTMLElement>("[data-folder]");
+  if (target && !target.classList.contains("dragging")) return target.dataset.folder ?? "";
   if (el?.closest(".sidebar")) return "";
   return null;
 }
@@ -24,32 +38,39 @@ function folderAt(x: number, y: number): string | null {
 function mark(folder: string | null) {
   document.querySelectorAll(".drop-target").forEach((e) => e.classList.remove("drop-target"));
   if (folder === null) return;
-  const row = folder === "" ? document.querySelector(".sidebar") : document.querySelector(`.sidebar [data-folder="${CSS.escape(folder)}"]`);
-  row?.classList.add("drop-target");
+  if (folder === "") {
+    document.querySelector(".sidebar")?.classList.add("drop-target");
+    return;
+  }
+  const sel = `[data-folder="${CSS.escape(folder)}"]`;
+  document.querySelectorAll(`.sidebar ${sel}, .overview .card${sel}`).forEach((el) => el.classList.add("drop-target"));
 }
 
 export function enableDrag(root: HTMLElement, host: DragHost) {
   root.addEventListener("pointerdown", (down) => {
     if (down.button !== 0) return;
-    const row = (down.target as HTMLElement).closest<HTMLElement>(".sidebar .row[data-note], .sidebar .row[data-folder]");
-    if (!row || row.dataset.pinned !== undefined) return;
+    if ((down.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+    const row = (down.target as HTMLElement).closest<HTMLElement>(
+      ".sidebar .row[data-note], .sidebar .row[data-folder], .overview .note-row[data-note], .overview .card[data-folder]"
+    );
+    if (!row || row.dataset.pinned !== undefined || row.classList.contains("new-card")) return;
     const path = row.dataset.note ?? row.dataset.folder!;
+    if (!path) return;
     let ghost: HTMLElement | null = null;
     let target: string | null = null;
 
     const move = (e: PointerEvent) => {
       if (!ghost) {
         if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < THRESHOLD) return;
-        ghost = row.cloneNode(true) as HTMLElement;
+        ghost = document.createElement("div");
         ghost.className = "row drag-ghost";
-        ghost.style.width = `${row.offsetWidth}px`;
+        ghost.textContent = path.split("/").pop()!.replace(/\.md$/, "");
         document.body.append(ghost);
         row.classList.add("dragging");
       }
-      ghost.style.transform = `translate(${e.clientX + 8}px, ${e.clientY - 13}px)`;
-      target = folderAt(e.clientX, e.clientY);
-      // Папку в саму себя и в свою подпапку не кладём — и не подсвечиваем.
-      if (target !== null && (target === path || target.startsWith(path + "/"))) target = null;
+      ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY - 13}px)`;
+      const candidate = folderAt(e.clientX, e.clientY);
+      target = candidate !== null && canMovePath(path, candidate) ? candidate : null;
       mark(target);
     };
     const up = async () => {

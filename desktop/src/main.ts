@@ -988,6 +988,25 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
     } });
   }
   if (path) {
+    items.push({ label: "Переименовать…", run: async () => {
+      const curName = path.split("/").pop()!.replace(/\.md$/, "");
+      const nextName = window.prompt(folder ? "Новое имя папки:" : "Новое имя заметки:", curName)?.trim();
+      if (!nextName || nextName === curName) return;
+      try {
+        const renamed = await backend.rename(path, nextName);
+        undoable("переименование", async () => { await backend.rename(renamed, curName); });
+        state.tabs = state.tabs.map((p) => rebase(p, path, renamed));
+        state.pins = state.pins.map((p) => rebase(p, path, renamed));
+        await backend.setPins(state.pins);
+        state.selection = { ...state.selection, path: rebase(state.selection.path, path, renamed) };
+        state.expanded = new Set([...state.expanded].map((p) => rebase(p, path, renamed)));
+        await reload();
+        lastKey = "";
+        render();
+      } catch (err) {
+        toast(`не удалось переименовать: ${err}`);
+      }
+    } });
     items.push({ label: "Дублировать", run: async () => {
       const copy = await backend.duplicate(path);
       undoable("дубль", () => backend.trash(copy));
@@ -1044,6 +1063,7 @@ const dragHost: DragHost = {
     await reload();
     lastKey = `${state.section}:${state.selection.kind}:${state.selection.path}:true`;
     render();
+    toast(folder ? `перенесено в «${folder.split("/").pop()}»` : "перенесено в корень");
   },
   async copyIn(paths, folder) {
     // На экране «видео» перетащенный файл — на расшифровку, а не в папку заметок.
@@ -1054,7 +1074,7 @@ const dragHost: DragHost = {
     render();
   },
 };
-enableDrag(sidebar, dragHost);
+enableDrag(app, dragHost);
 
 // Ctrl+K — поиск (на маке ⌘K), Ctrl+N — новая заметка.
 window.addEventListener("keydown", (e) => {
