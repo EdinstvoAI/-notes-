@@ -1254,9 +1254,9 @@ body.tauri-ios {
 }
 body.tauri-ios #app { min-width: 0; height: 100dvh; }
 body.tauri-ios .slats {
-  height: calc(var(--ios-sheets-top) + 18px);
-  -webkit-mask-image: linear-gradient(#000 0, #000 84%, transparent 100%);
-          mask-image: linear-gradient(#000 0, #000 84%, transparent 100%);
+  height: var(--ios-sheets-top);
+  -webkit-mask-image: linear-gradient(#000 0, #000 57.7%, transparent 100%);
+          mask-image: linear-gradient(#000 0, #000 57.7%, transparent 100%);
 }
 body.tauri-ios .topbar { top: var(--ios-top); padding: 0 var(--ios-pad); }
 body.tauri-ios .brand { flex: 0 1 280px; min-width: 164px; width: auto; }
@@ -1280,7 +1280,7 @@ body.tauri-ios .board-canvas { touch-action: none; }
 body.tauri-ios .cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; }
 body.tauri-ios .card { width: 100%; height: auto; }
 body.tauri-ios .card > svg:first-child { width: 100%; height: auto; }
-body.tauri-ios .new-card > .dot { left: 50%; top: 37%; transform: translate(-50%, -50%); width: 24px; height: 24px; }
+body.tauri-ios .new-card > .dot { left: 50%; top: calc((100% - 24px) * 0.57); transform: translate(-50%, -50%); width: 24px; height: 24px; }
 body.tauri-ios .new-card > .dot svg { width: 24px; height: 24px; }
 /* Адаптивный календарь на iPad: шапка и 7-дневная сетка всегда помещаются без горизонтального обрезания */
 body.tauri-ios .cal { padding: 10px 10px 0 10px; }

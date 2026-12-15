@@ -1,7 +1,17 @@
-//! Вход через Windows Hello или LocalAuthentication (Touch ID / пароль Mac).
+//! Вход через Windows Hello или LocalAuthentication (Touch ID / Face ID / пароль устройства).
 
-/// Есть ли на компьютере Windows Hello (камера или сканер пальца и настроенный вход).
+#[cfg(target_os = "ios")]
+unsafe extern "C" {
+    fn notes_ios_auth_available() -> bool;
+    fn notes_ios_auth_verify(reason: *const std::ffi::c_char) -> bool;
+}
+
+/// Есть ли на устройстве биометрия (Windows Hello / Touch ID / Face ID).
 pub fn available() -> bool {
+    #[cfg(target_os = "ios")]
+    {
+        return unsafe { notes_ios_auth_available() };
+    }
     #[cfg(target_os = "windows")]
     {
         use windows::Security::Credentials::UI::{UserConsentVerifier, UserConsentVerifierAvailability};
@@ -16,9 +26,14 @@ pub fn available() -> bool {
     false
 }
 
-/// Спросить Windows Hello поверх нашего окна. Обычный вызов без окна у программ не из Store прячет
-/// системное окно за приложением — поэтому через `IUserConsentVerifierInterop` с HWND.
+/// Спросить биометрию поверх окна.
 pub fn verify(window: &tauri::WebviewWindow, message: &str) -> bool {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = window;
+        let Ok(cstr) = std::ffi::CString::new(message) else { return false };
+        return unsafe { notes_ios_auth_verify(cstr.as_ptr()) };
+    }
     #[cfg(target_os = "windows")]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};

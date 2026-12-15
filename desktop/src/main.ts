@@ -123,6 +123,15 @@ function paintSlats(force = false) {
   requestAnimationFrame(refreshGlass);
 }
 
+window.addEventListener("notes-open-sync-settings", () => {
+  void import("./settings").then((m) => {
+    m.openSettingsPage("sync");
+    state.section = "settings";
+    lastKey = "";
+    render();
+  });
+});
+
 // Шапка сжимается по очереди, как на маке: сначала текст синхронизации (значок остаётся), потом
 // гибрид — значки и слово только у выбранного, потом одни значки. Ширину не считаем по формуле
 // (на маке так и вышла кривая капсула), а меряем: влезло ли то, что нарисовано.

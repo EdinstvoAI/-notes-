@@ -103,9 +103,11 @@ export async function mountSync(root: HTMLElement, sidebar: HTMLElement, host: S
       : !st.commits.length ? `<div class="settings">${head(
           isIOS && !st.remote ? "подключи github" : "версий пока нет",
           isIOS && !st.remote
-            ? "на ipad синхронизация идёт через github: открой настройки → синхронизация → войти"
+            ? "на ipad синхронизация идёт через github — подключи аккаунт прямо сейчас"
             : "приложение сохраняет версию по расписанию"
-        )}${st.remote ? `<div style="margin-top:16px"><button class="pill" data-push>синхронизировать сейчас</button></div>` : ""}</div>`
+        )}${st.remote
+          ? `<div style="margin-top:16px"><button class="pill" data-push>синхронизировать сейчас</button></div>`
+          : isIOS ? `<div style="margin-top:16px"><button class="pill" data-open-gh-settings>подключить github</button></div>` : ""}</div>`
       : st.board ? board()
       : c ? `<div class="settings">
           ${problem ? `<div class="sync-problem"><span>${esc(problem)}</span><button class="pill" data-push>отправить сейчас</button></div>` : ""}
@@ -133,10 +135,11 @@ export async function mountSync(root: HTMLElement, sidebar: HTMLElement, host: S
 
   root.onclick = async (e) => {
     const t = e.target as HTMLElement;
-    const b = t.closest<HTMLElement>("[data-push],[data-restore-file],[data-file],[data-revert],[data-restore],[data-station]");
+    const b = t.closest<HTMLElement>("[data-open-gh-settings],[data-push],[data-restore-file],[data-file],[data-revert],[data-restore],[data-station]");
     if (!b) return;
     const c = st.commits.find((v) => v.id === (b.dataset.revert ?? b.dataset.restore));
-    if (b.dataset.push !== undefined) { await host.pushNow(); paint(); }
+    if (b.dataset.openGhSettings !== undefined) { window.dispatchEvent(new CustomEvent("notes-open-sync-settings")); }
+    else if (b.dataset.push !== undefined) { await host.pushNow(); paint(); }
     else if (b.dataset.restoreFile) { const [path, id] = [b.dataset.restoreFile, b.dataset.source!]; await run(() => invoke("git_restore_file", { path, id })); }
     else if (b.dataset.file) {
       const path = b.dataset.file;

@@ -37,6 +37,7 @@ export interface SettingsHost {
 }
 
 let page: Page = "general";
+export function openSettingsPage(next: Page) { page = next; }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 // Строка с выбором (ChoiceRow на маке): под заголовком — что выбрано (и пояснение через «·»), справа — «изменить» с меню.
@@ -126,18 +127,25 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       case "general":
         return row("тема", "", choice("theme", prefs.theme ?? "system", [["system", "как в системе"], ["light", "светлая"], ["dark", "тёмная"]]))
           + row("язык", "", choice("uiLanguage", prefs.uiLanguage ?? "system", [["system", "как в системе"], ["ru", "Русский"], ["en", "English"], ["sr", "Srpski"]]))
-          + row(os("открывать при входе в windows", "открывать при входе в mac"), "чтобы надиктовка работала сразу после входа",
-            host.backend.inTauri ? pending.has("autostart") || errors.has("autostart") ? availability("autostart") : toggle("autostart", autostartOn) : later())
+          + (isIOS ? "" : row(os("открывать при входе в windows", "открывать при входе в mac"), "чтобы надиктовка работала сразу после входа",
+            host.backend.inTauri ? pending.has("autostart") || errors.has("autostart") ? availability("autostart") : toggle("autostart", autostartOn) : later()))
           + row("размер текста заметок", "", choice("textSize", prefs.textSize ?? 15, [13, 15, 17, 19].map((n) => [n, String(n)])))
           + row("проверка орфографии", "подчёркивать слова с ошибками", toggle("spellcheck", prefs.spellcheck ?? true))
           + (intelligence.supported ? row("apple intelligence", intelligence.reason ?? "кратко для заметок, на этом mac", intelligence.reason ? "" : toggle("intelligence", prefs.intelligence ?? false)) : "")
-          + note(os("настройки хранятся на этом компьютере, в заметки не попадают", "настройки хранятся на этом mac, в заметки не попадают"));
+          + note(os("настройки хранятся на этом компьютере, в заметки не попадают", "настройки хранятся на этом mac, в заметки не попадают", "настройки хранятся на этом iPad, в заметки не попадают"));
       case "sync": {
         // Как SyncPage на маке: хранилище, история, github, как часто, последняя версия и отправка.
         const every = (m: number) => m === 1440 ? "раз в сутки" : m === 10080 ? "раз в неделю" : m % 60 === 0 ? (m === 60 ? "раз в час" : `раз в ${m / 60} ч`) : `раз в ${m} мин`;
         const date = (s: number) => { const d = new Date(s * 1000), t = d.toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" }), y = new Date(Date.now() - 864e5);
           return d.toDateString() === new Date().toDateString() ? `сегодня в ${t}` : d.toDateString() === y.toDateString() ? `вчера в ${t}` : `${d.toLocaleDateString("ru", { day: "numeric", month: "short" })} в ${t}`; };
         const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+/, "~");
+        if (isIOS) {
+          return row("папка хранилища", "Файлы → На iPad → notes", granted("доступно"))
+            + githubRows()
+            + row("отправлять на github", "", choice("pushMinutes", prefs.pushMinutes ?? 1440, [60, 360, 1440, 10080].map((m) => [m, every(m)])))
+            + row("последняя синхронизация", prefs.lastSync ? date(Math.floor(prefs.lastSync / 1000)) : "ещё не синхронизировали", gh.signed_in ? pill("gh-sync", "синхронизировать") : "")
+            + note("заметки хранятся обычными .md файлами и синхронизируются с Mac и Windows через GitHub");
+        }
         return row("папка хранилища", esc(vault ? home(vault) : "не выбрана"), pill("vault", "изменить"))
           + row("история в git", "сохраняет прошлые версии заметок в папке", git.repo ? granted("включено") : pill("git", "включить"))
           + githubRows()
@@ -163,7 +171,7 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
         const calendarDescription = !calendarAccess
           ? errors.has("calendar") ? "не удалось проверить системное разрешение" : "проверяем системное разрешение…"
           : calendarAccess.access === "full" ? "события и задачи синхронизируются с Apple Calendar"
-          : calendarAccess.access === "denied" ? "разреши доступ в системных настройках Mac"
+          : calendarAccess.access === "denied" ? os("разреши доступ в системных настройках", "разреши доступ в системных настройках Mac", "разреши доступ в Настройках iPad")
           : "разреши приложению читать и создавать события";
         const calendarAction = !calendarAccess
           ? later(errors.has("calendar") ? "повторить проверку" : "проверяем…")
@@ -220,8 +228,8 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       case "lock":
         if (!lock) return row("пинкод", "защита входа в приложение", tauri ? availability("lock") : later("в браузере нет"));
         return row("пинкод", lock.has_pin ? "4 цифры" : "не задан", pill("pin-on", lock.has_pin ? "сменить" : "задать"))
-          + row(hello, os("лицо или палец вместо пинкода", "открывать отпечатком"), lock.hello ? granted("включено") : `<span class="later">${lock.has_pin ? os("не настроено в windows", "нет touch id") : "сначала задай пинкод"}</span>`)
-          + row("когда спрашивать", os("после блокировки компьютера или 15 минут без дела", "после блокировки mac или 15 минут без дела"), "")
+          + row(hello, os("лицо или палец вместо пинкода", "открывать отпечатком", "открывать по Face ID или Touch ID"), lock.hello ? granted("включено") : `<span class="later">${lock.has_pin ? os("не настроено в windows", "нет touch id", "настрой Face ID / Touch ID в iPad") : "сначала задай пинкод"}</span>`)
+          + row("когда спрашивать", os("после блокировки компьютера или 15 минут без дела", "после блокировки mac или 15 минут без дела", "после блокировки iPad или 15 минут без дела"), "")
           + note("пинкод закрывает вход в приложение, файлы .md не шифруются");
     }
   }
