@@ -246,11 +246,19 @@ function htmlBlockHTML(bodyLines: string[], fullSource: string): string {
   return `<div class="md-block md-html-block" contenteditable="false" data-source="${escape(fullSource)}" title="Нажми, чтобы редактировать HTML"><div class="md-html-sandbox">${res.html}</div></div>`;
 }
 
-// ——— Локальный безопасный рендерер Mermaid (#32): flowchart/graph и sequenceDiagram ———
-export function renderMermaidSVG(code: string): { ok: true; svg: string } | { ok: false; error: string } {
-  const lines = code.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("%%"));
+// ——— Локальный безопасный рендерер диаграмм (#32, #64): flowchart/graph, sequenceDiagram, stateDiagram, mindmap ———
+export function renderMermaidSVG(code: string): { ok: true; svg: string; title?: string } | { ok: false; error: string } {
+  const rawLines = code.split("\n");
+  let diagramTitle = "";
+  for (const raw of rawLines) {
+    const tm = /^(?:%%\s*title:\s*|title:\s*)(.+)$/i.exec(raw.trim());
+    if (tm) { diagramTitle = tm[1].trim(); break; }
+  }
+  const lines = rawLines.map((l) => l.trim()).filter((l) => l && !l.startsWith("%%") && !/^title:\s*/i.test(l));
   if (!lines.length) return { ok: false, error: "пустая схема" };
   const head = lines[0];
+  const a11y = diagramTitle ? ` role="img" aria-label="${escape(diagramTitle)}"` : ` role="img" aria-label="Схема"`;
+  const titleTag = diagramTitle ? `<title>${escape(diagramTitle)}</title>` : "";
 
   if (/^(?:flowchart|graph)\s+(TD|TB|LR|RL|BT)\b/i.test(head)) {
     const dir = head.split(/\s+/)[1].toUpperCase();
@@ -393,15 +401,94 @@ export function renderMermaidSVG(code: string): { ok: true; svg: string } | { ok
     };
   }
 
+  if (/^stateDiagram(?:-v2)?\b/i.test(head)) {
+    const states: string[] = [];
+    const edges: { from: string; to: string; label: string }[] = [];
+    const addState = (name: string) => { if (!states.includes(name)) states.push(name); };
+    for (const line of lines.slice(1)) {
+      const m = /^(\[\*\]|[A-Za-zА-Яа-яЁё0-9_-]+)\s*-->\s*(\[\*\]|[A-Za-zА-Яа-яЁё0-9_-]+)(?:\s*:\s*(.+))?$/.exec(line);
+      if (m) {
+        addState(m[1]);
+        addState(m[2]);
+        edges.push({ from: m[1], to: m[2], label: (m[3] ?? "").trim() });
+      }
+    }
+    if (!states.length) return { ok: false, error: "в stateDiagram нет состояний" };
+    const boxW = 136, boxH = 38, gapX = 54, pad = 24;
+    const pos = new Map<string, { x: number; y: number }>();
+    states.forEach((st, i) => pos.set(st, { x: pad + i * (boxW + gapX), y: pad + 18 }));
+    const width = pad * 2 + states.length * boxW + Math.max(0, states.length - 1) * gapX;
+    const height = pad * 2 + boxH + 46;
+    const parts: string[] = [
+      `<svg class="mermaid-svg"${a11y} viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${titleTag}`,
+      `<defs><marker id="st-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="currentColor" opacity="0.55"/></marker></defs>`,
+    ];
+    for (const e of edges) {
+      const a = pos.get(e.from)!, b = pos.get(e.to)!;
+      const x1 = a.x + boxW, y1 = a.y + boxH / 2, x2 = b.x, y2 = b.y + boxH / 2;
+      const curved = Math.abs(b.x - a.x) > boxW + gapX + 10 || b.x <= a.x;
+      const d = curved ? `M ${a.x + boxW / 2} ${a.y + boxH} Q ${(a.x + b.x + boxW) / 2} ${height - 6} ${b.x + boxW / 2} ${b.y + boxH}` : `M ${x1} ${y1} L ${x2} ${y2}`;
+      parts.push(`<path d="${d}" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" marker-end="url(#st-arrow)"/>`);
+      if (e.label) {
+        const lx = (a.x + b.x + boxW) / 2;
+        const ly = curved ? height - 12 : y1 - 8;
+        parts.push(`<text x="${lx}" y="${ly}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.72">${escape(e.label)}</text>`);
+      }
+    }
+    for (const st of states) {
+      const p = pos.get(st)!;
+      if (st === "[*]") {
+        parts.push(`<circle cx="${p.x + boxW / 2}" cy="${p.y + boxH / 2}" r="10" fill="currentColor" fill-opacity="0.8"/>`);
+      } else {
+        parts.push(`<rect x="${p.x}" y="${p.y}" width="${boxW}" height="${boxH}" rx="19" fill="rgba(128,128,136,0.12)" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.2"/>`);
+        parts.push(`<text x="${p.x + boxW / 2}" y="${p.y + boxH / 2 + 4}" text-anchor="middle" font-size="12" fill="currentColor">${escape(st)}</text>`);
+      }
+    }
+    parts.push(`</svg>`);
+    return { ok: true, svg: parts.join(""), title: diagramTitle || "состояния" };
+  }
+
+  if (/^mindmap\b/i.test(head)) {
+    const items = rawLines.slice(1)
+      .filter((l) => l.trim() && !l.trim().startsWith("%%") && !/^title:\s*/i.test(l.trim()))
+      .map((l) => ({ indent: l.search(/\S/), label: l.trim().replace(/^[(\[{]+|[)\]}]+$/g, "") }));
+    if (!items.length) return { ok: false, error: "пустая карта мыслей" };
+    const rootItem = items[0];
+    const branches = items.slice(1);
+    const pad = 24, rootW = 148, branchW = 160, rowH = 34, gapY = 12;
+    const height = Math.max(100, pad * 2 + Math.max(1, branches.length) * (rowH + gapY) - gapY);
+    const width = pad * 2 + rootW + 70 + branchW;
+    const rootY = height / 2 - rowH / 2;
+    const parts: string[] = [
+      `<svg class="mermaid-svg"${a11y} viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${titleTag}`,
+      `<rect x="${pad}" y="${rootY}" width="${rootW}" height="${rowH}" rx="17" fill="rgba(229,77,51,0.14)" stroke="rgba(229,77,51,0.55)" stroke-width="1.4"/>`,
+      `<text x="${pad + rootW / 2}" y="${rootY + 21}" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">${escape(rootItem.label)}</text>`,
+    ];
+    branches.forEach((b, i) => {
+      const x = pad + rootW + 70 + Math.min(24, Math.max(0, (b.indent - rootItem.indent - 2) * 8));
+      const y = pad + i * (rowH + gapY);
+      const cx1 = pad + rootW + 30;
+      parts.push(`<path d="M ${pad + rootW} ${rootY + rowH / 2} C ${cx1} ${rootY + rowH / 2}, ${cx1} ${y + rowH / 2}, ${x} ${y + rowH / 2}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.4"/>`);
+      parts.push(`<rect x="${x}" y="${y}" width="${branchW - 12}" height="${rowH}" rx="10" fill="rgba(128,128,136,0.1)" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.1"/>`);
+      parts.push(`<text x="${x + 12}" y="${y + 21}" font-size="12" fill="currentColor">${escape(b.label)}</text>`);
+    });
+    parts.push(`</svg>`);
+    return { ok: true, svg: parts.join(""), title: diagramTitle || "карта мыслей" };
+  }
+
   return { ok: false, error: `тип схемы «${head}» пока не поддерживается` };
 }
 
 function mermaidBlockHTML(bodyLines: string[], fullSource: string): string {
   const res = renderMermaidSVG(bodyLines.join("\n"));
   if (!res.ok) {
-    return errorBlockHTML("Схема Mermaid", res.error, fullSource);
+    return errorBlockHTML("Схема", res.error, fullSource);
   }
-  return `<div class="md-block md-mermaid-block" contenteditable="false" data-source="${escape(fullSource)}" title="Нажми, чтобы редактировать схему">${res.svg}</div>`;
+  const label = res.title || "схема";
+  return `<div class="md-block md-mermaid-block" contenteditable="false" data-source="${escape(fullSource)}" title="Нажми, чтобы редактировать схему">
+    <div class="md-block-bar"><span>схема · ${escape(label)}</span><button class="md-mini-btn" data-raw-edit>код</button></div>
+    <div class="md-mermaid-stage">${res.svg}</div>
+  </div>`;
 }
 
 function errorBlockHTML(kind: string, reason: string, fullSource: string): string {
@@ -432,7 +519,7 @@ function renderBlocks(text: string): string {
         continue;
       }
     }
-    const fence = /^```(html|mermaid|params|compare|widget)\s*$/i.exec(trimmed);
+    const fence = /^```(html|mermaid|diagram|scheme|params|compare|widget)\s*$/i.exec(trimmed);
     if (fence) {
       const lang = fence[1].toLowerCase();
       let end = -1;
@@ -443,7 +530,7 @@ function renderBlocks(text: string): string {
         const body = lines.slice(i + 1, end);
         const full = lines.slice(i, end + 1).join("\n");
         if (lang === "html") out.push(htmlBlockHTML(body, full));
-        else if (lang === "mermaid") out.push(mermaidBlockHTML(body, full));
+        else if (lang === "mermaid" || lang === "diagram" || lang === "scheme") out.push(mermaidBlockHTML(body, full));
         else if (lang === "params") out.push(paramsBlockHTML(full, params));
         else if (lang === "compare") out.push(compareBlockHTML(body, full));
         else if (lang === "widget") out.push(widgetInstanceHTML(body, full, widgetIdx++));

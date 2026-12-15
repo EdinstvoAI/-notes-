@@ -380,6 +380,7 @@ function noteHTML(path: string): string {
       <div class="note-meta">изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}</div>
       <div class="note-quick-bar">
         <button class="note-qbtn" data-note-ins="table">+ таблица</button>
+        <button class="note-qbtn" data-note-ins="diagram">+ схема</button>
         <button class="note-qbtn" data-note-ins="params">+ параметры</button>
         <button class="note-qbtn" data-note-ins="math">+ формула</button>
         <button class="note-qbtn" data-note-ins="photo">+ фото</button>
@@ -738,6 +739,7 @@ app.addEventListener("click", async (e) => {
     } else {
       const snippets: Record<string, string> = {
         table: "\n\n| колонка 1 | колонка 2 |\n| --- | --- |\n| значение | значение |\n",
+        diagram: "\n\n```mermaid\n%% title: Схема процесса\nflowchart TD\n  A[Идея] --> B{Проверить}\n  B -->|да| C[Готово]\n  B -->|нет| D[Доработать]\n```\n",
         params: "\n\n```params\nцена = 1500\nколичество = 12\nитого = цена * количество\n```\n\nИтого: {{итого}} ₽\n",
         math: "\n\n$$\nE = mc^2\n$$\n",
       };
