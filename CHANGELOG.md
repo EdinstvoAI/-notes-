@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.0 — 2026-12-23
+
+Stability, backend hardening, transcription progress, and UI polish release for `<notes>` on macOS and Windows.
+
+### Storage, Backend, and Sync
+- Fixed folder renaming in `Vault::rename` (no longer returns `NotFound` or appends `.md`) and remapped folder tags on rename (#103, #107).
+- Eliminated `saveTimer` race conditions by flushing pending edits before note switches and binding each write to its captured path/text (#103).
+- Fixed ICS export panic on single-digit hours (`9:00`) and malformed dates; hardened file watcher against `.tmp-notes`, `.sb-`, and `_notes_*` paths (#106).
+
+### Transcription and UI
+- Added real-time stage and percentage progress reporting during video/audio transcription and speaker diarization (#109, #110).
+- Replaced `window.prompt` with an aligned glass `askInput` modal (#101), blocked global shortcuts over lock/onboarding screens (#105), aligned PDF export buttons, and improved right-panel visual separation (#112).
+
 ## 2.3.0 — 2026-12-23
 
 Feature release for `<notes>` on macOS (Apple Silicon) and Windows (x64).
