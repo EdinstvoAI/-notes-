@@ -12,6 +12,7 @@ import { compareSemver, isSafeGithubReleaseUrl, parseReleaseResponse, selectRele
 import { filterSkills, SKILL_CATEGORIES, SKILLS } from "../src/skills-catalog.ts";
 import { parseBoardMarkdown, serializeBoardMarkdown } from "../src/boards.ts";
 import { normalizeDisabledSections, isSectionEnabled, parseCustomSectionManifest, createCustomSectionTemplate } from "../src/sections.ts";
+import { DOC_ARTICLES, renderInAppDocsHTML, searchDocs } from "../src/docs.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -386,4 +387,15 @@ test("normalizeDisabledSections protects notes/calendar/settings and parses cust
   const manifest = parseCustomSectionManifest(tpl, "разделы/Трекер.md");
   assert.equal(manifest.title, "Трекер");
   assert.match(manifest.code, /n-card/);
+});
+
+test("in-app offline documentation covers core topics and supports search", () => {
+  assert.ok(DOC_ARTICLES.length >= 9);
+  const hits = searchDocs("mermaid");
+  assert.ok(hits.some((a) => a.id === "diagrams-boards"));
+  const hotkeys = searchDocs("Ctrl+K");
+  assert.ok(hotkeys.some((a) => a.id === "hotkeys"));
+  const html = renderInAppDocsHTML("basics", "");
+  assert.match(html, /class="inapp-docs-article"/);
+  assert.match(html, /data-doc-search/);
 });
