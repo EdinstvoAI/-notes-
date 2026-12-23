@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 — 2026-12-23
+
+Feature release for `<notes>` on macOS (Apple Silicon) and Windows (x64).
+
+### Widgets, MCP, and AI Skills
+- Resizable embedded widgets inside notes with S/M/L/Auto presets and drag handles, preserving widget state and PDF placeholder compatibility (#66).
+- Extended MCP server (`--mcp`) with note editing (version-conflict safe), task updates, and widget editing tools (#65).
+- Categorized AI Skills catalog (10 categories) covering educational materials, folder knowledge organization, SVG diagrams, and widgets (#67).
+
+### Boards and Presentations
+- Improved Boards formatting with full Markdown round-trip for text color, stroke width, rotation, bold, italic, and freehand stroke widths (#70).
+- Improved Presentations with Mermaid diagrams on slides, two-column layouts (`:::`), ordered lists, and inline formatting (#71).
+
 ## 2.1.0 — 2026-12-23
 
 Feature release for `<notes>` on macOS (Apple Silicon) and Windows (x64).
