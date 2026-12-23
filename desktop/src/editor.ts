@@ -915,7 +915,9 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
   root.addEventListener("keyup", () => markActiveLine(root));
 
   // Когда уходим из редактора — пересобираем таблицы, HTML-виджеты и схемы в отрендеренный вид.
-  root.addEventListener("blur", () => {
+  // Не пересобираем при переходе фокуса внутрь интерактивных блоков (таблицы, параметры, виджеты #115).
+  root.addEventListener("blur", (e) => {
+    if (e.relatedTarget instanceof Node && root.contains(e.relatedTarget)) return;
     const text = textOf(root);
     root.innerHTML = renderBlocks(text);
   });

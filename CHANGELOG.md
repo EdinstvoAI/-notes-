@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.1 — 2026-12-23
+
+Security and bugfix maintenance release for `<notes>` on macOS and Windows.
+- Fixed presentation widget rendering (`id:` and `name:` syntax) and prevented editor blur from resetting interactive blocks (#104, #115, #116).
+- Hardened `trash()` against root, hidden (`.git`, `.safe`), and `_notes_*` service paths (#102, #118) and improved drag-and-drop cancellation/selection handling (#113).
+- Resolved Dependabot security advisories in `vite` (0 npm vulnerabilities) and updated Cargo lockfile dependencies `cookie`, `zip`, and `glib` (#120–#127).
+
 ## 2.4.0 — 2026-12-23
 
 Stability, backend hardening, transcription progress, and UI polish release for `<notes>` on macOS and Windows.

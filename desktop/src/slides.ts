@@ -130,7 +130,7 @@ function renderSlideBody(slideBody: string, widgetCodes?: Map<string, string>): 
       } else {
         let rawHtml = rawBody;
         if (kind === "widget") {
-          const id = rawHtml.match(/^id:\s*(.+)$/im)?.[1]?.trim() ?? "";
+          const id = rawHtml.match(/^(?:id|name):\s*(.+)$/im)?.[1]?.trim() ?? "";
           rawHtml = (id && widgetCodes?.get(id.toLowerCase())) || `<div style="padding:10px;opacity:.6">виджет «${esc(id || "?")}»</div>`;
         }
         const clean = sanitizeWidgetHTML(rawHtml);
@@ -456,7 +456,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       const pickW = (e.target as HTMLElement).closest<HTMLElement>("[data-pick-widget]");
       if (pickW) {
         const wName = pickW.dataset.pickWidget!;
-        const block = `\`\`\`widget\nname: ${wName}\n\`\`\``;
+        const block = `\`\`\`widget\nid: ${wName}\n\`\`\``;
         if (widgetInsertMode === "editor" && ed) {
           const chunk = `\n${block}\n`;
           const pos = ed.selectionStart ?? raw.length;

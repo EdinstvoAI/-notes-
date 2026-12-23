@@ -189,7 +189,12 @@ fn copy_in(outside: String, folder: String, state: State<AppState>) -> Result<St
 
 #[tauri::command]
 fn trash(path: String, state: State<AppState>) -> Result<(), String> {
-    with_vault(&state, |v| platform::files::trash(&v.resolve(&path).map_err(|e| e.to_string())?))
+    let trimmed = path.trim().trim_matches('/');
+    let first = trimmed.split('/').next().unwrap_or("");
+    if trimmed.is_empty() || first.starts_with('.') || first.starts_with("_notes_") {
+        return Err("нельзя удалить корень или служебную папку".into());
+    }
+    with_vault(&state, |v| platform::files::trash(&v.resolve(trimmed).map_err(|e| e.to_string())?))
 }
 
 #[tauri::command]

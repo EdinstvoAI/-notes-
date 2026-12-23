@@ -62,6 +62,7 @@ export function enableDrag(root: HTMLElement, host: DragHost) {
     const move = (e: PointerEvent) => {
       if (!ghost) {
         if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < THRESHOLD) return;
+        document.body.style.userSelect = "none";
         ghost = document.createElement("div");
         ghost.className = "row drag-ghost";
         ghost.textContent = path.split("/").pop()!.replace(/\.md$/, "");
@@ -73,11 +74,21 @@ export function enableDrag(root: HTMLElement, host: DragHost) {
       target = candidate !== null && canMovePath(path, candidate) ? candidate : null;
       mark(target);
     };
-    const up = async () => {
+    const cleanup = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", cancel);
+      document.body.style.userSelect = "";
       mark(null);
       row.classList.remove("dragging");
+    };
+    const cancel = () => {
+      cleanup();
+      ghost?.remove();
+      ghost = null;
+    };
+    const up = async () => {
+      cleanup();
       if (!ghost) return;
       ghost.remove();
       // Клик после перетаскивания не должен открывать строку.
@@ -89,6 +100,7 @@ export function enableDrag(root: HTMLElement, host: DragHost) {
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
+    addEventListener("pointercancel", cancel);
   });
 }
 
