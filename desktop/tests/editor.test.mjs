@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editorHTML, renderMermaidSVG, setLinkResolver } from "../src/editor.ts";
+import { editorHTML, renderMermaidSVG, setLinkResolver, parseWidgetSize, updateWidgetSourceSize, WIDGET_MIN_W, WIDGET_MAX_H } from "../src/editor.ts";
 import { buildPdfDocumentHtml } from "../src/pdf.ts";
 import { matchShortcut, modHint, isEditableTarget } from "../src/hotkeys.ts";
 import { describeCalendarAccess } from "../src/calendar-status.ts";
@@ -297,4 +297,23 @@ test("GitHub Releases SemVer comparison and safety validation (#77)", () => {
 
   // Некорректный ответ API даёт нейтральный статус error, а не ложное обновление
   assert.equal(parseReleaseResponse("2.0.0", null).status, "error");
+});
+
+test("persists and clamps per-instance widget dimensions without losing state (#66)", () => {
+  const src = "```widget\nid: таймер\nstate: {\"sec\":90}\n```";
+  const resized = updateWidgetSourceSize(src, 500, 260);
+  assert.match(resized, /^width: 500$/m);
+  assert.match(resized, /^height: 260$/m);
+  assert.match(resized, /^state: \{"sec":90\}$/m);
+
+  // Пределы: ниже минимума и выше максимума зажимаются
+  const clamped = parseWidgetSize("id: x\nwidth: 50\nheight: 9999");
+  assert.equal(clamped.width, WIDGET_MIN_W);
+  assert.equal(clamped.height, WIDGET_MAX_H);
+
+  // В HTML применяются width (responsive min(..., 100%)) и height
+  const html = editorHTML(resized);
+  assert.match(html, /width:min\(500px, 100%\)/);
+  assert.match(html, /height:260px/);
+  assert.match(html, /data-wresize="se"/);
 });
