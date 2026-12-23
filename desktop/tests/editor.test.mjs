@@ -10,6 +10,7 @@ import { parseNoteTags, setNoteTags, renameTagInMarkdown, remapFolderTags } from
 import { resolveEmbed, findBacklinks } from "../src/links.ts";
 import { compareSemver, isSafeGithubReleaseUrl, parseReleaseResponse, selectReleaseAsset } from "../src/updates.ts";
 import { filterSkills, SKILL_CATEGORIES, SKILLS } from "../src/skills-catalog.ts";
+import { parseBoardMarkdown, serializeBoardMarkdown } from "../src/boards.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -334,4 +335,29 @@ test("AI skills catalog covers categories, educational materials, folder knowled
   const svg = filterSkills("all", "svg");
   assert.ok(svg.some((s) => s.name === "notes-svg-diagrams" && s.categories.length > 1));
   assert.equal(filterSkills("all", "").length, SKILLS.length);
+});
+
+test("board markdown round-trips textColor, strokeWidth, rotation, bold, italic & stroke width (#70)", () => {
+  const doc = {
+    title: "Схема",
+    pages: [{
+      id: "p1",
+      name: "Страница 1",
+      items: [{
+        id: "i1", kind: "text", x: 100, y: 120, w: 200, h: 48, text: "Важный тезис",
+        textColor: "#E54D33", strokeWidth: 2, rotate: -15, bold: true, italic: true,
+      }],
+      strokes: [{ id: "s1", kind: "pen", color: "#3B82F6", width: 8, points: [[10, 10], [40, 50]] }],
+      connections: [],
+    }],
+  };
+  const md = serializeBoardMarkdown(doc);
+  const restored = parseBoardMarkdown(md, "fallback");
+  const item = restored.pages[0].items[0];
+  assert.equal(item.textColor, "#E54D33");
+  assert.equal(item.strokeWidth, 2);
+  assert.equal(item.rotate, -15);
+  assert.equal(item.bold, true);
+  assert.equal(item.italic, true);
+  assert.equal(restored.pages[0].strokes[0].width, 8);
 });

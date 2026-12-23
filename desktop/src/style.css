@@ -1291,6 +1291,11 @@ body.tauri-windows .nav-pill { will-change: transform, width; transition: transf
 .board-item.kind-widget { background: rgb(var(--bg)); color: var(--ink); border: 1px solid var(--line); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .board-widget-bar { height: 24px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--gray); border-bottom: 1px solid var(--line); }
 .board-widget-frame { flex: 1; width: 100%; border: 0; background: transparent; }
+.palette-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+.palette-chip { height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid transparent; background: rgba(var(--fg), 0.06);
+  color: var(--ink); font: 11px "Martian", system-ui; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.palette-chip:hover { background: rgba(var(--fg), 0.11); }
+.palette-chip.active { background: var(--primary); color: var(--on-primary); }
 
 /* Таблицы и статические HTML-виджеты в презентациях (#54) */
 .slide-table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 15px; }
