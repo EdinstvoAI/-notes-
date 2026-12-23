@@ -5,6 +5,7 @@
 import type { Hit, Note, TaskRow } from "./api";
 import { icon, type Glyph } from "./icons";
 import { shell } from "./main";
+import { isServicePath, isServiceRootFolder } from "./service-folders";
 
 type Result = { kind: "заметки" | "задачи" | "видео" | "по смыслу"; video?: string; title: string; detail: string; snippet: string | null; path: string; glyph: Glyph };
 
@@ -23,8 +24,14 @@ export const searchShown = () => overlay !== null;
 
 function allNotes(): Note[] {
   const out: Note[] = [];
-  const walk = (f: NonNullable<typeof shell.state.tree>) => { out.push(...f.notes); f.folders.forEach(walk); };
-  if (shell.state.tree) walk(shell.state.tree);
+  const walk = (f: NonNullable<typeof shell.state.tree>, depth: number) => {
+    out.push(...f.notes);
+    for (const sub of f.folders) {
+      if (isServiceRootFolder(sub.name, depth)) continue;
+      walk(sub, depth + 1);
+    }
+  };
+  if (shell.state.tree) walk(shell.state.tree, 0);
   return out;
 }
 
@@ -67,8 +74,9 @@ async function query(text: string) {
   const norm = (s: string) => s.toLowerCase().replaceAll("ё", "е");
   const words = norm(text).split(/\s+/).filter(Boolean);
   results = [
-    ...hits.map((h: Hit): Result => ({ kind: "заметки", title: h.note.title, detail: folderOf(h.note.path), snippet: h.snippet, path: h.note.path, glyph: "file" })),
-    ...tasks.filter((t: TaskRow) => words.every((w) => norm(t.title).includes(w))).slice(0, 8)
+    ...hits.filter((h: Hit) => !isServicePath(h.note.path))
+      .map((h: Hit): Result => ({ kind: "заметки", title: h.note.title, detail: folderOf(h.note.path), snippet: h.snippet, path: h.note.path, glyph: "file" })),
+    ...tasks.filter((t: TaskRow) => !isServicePath(t.note) && words.every((w) => norm(t.title).includes(w))).slice(0, 8)
       .map((t: TaskRow): Result => ({ kind: "задачи", title: t.title, detail: [t.date, t.time].filter(Boolean).join(" ") || folderOf(t.note),
         snippet: null, path: t.note, glyph: "taskDone" })),
   ];
@@ -89,7 +97,7 @@ async function query(text: string) {
   if (mine !== token || !overlay || !meaning.length) return;
   const shown = new Set(results.map((r) => r.path));
   const best = meaning[0][1];
-  const extra = meaning.filter(([p, s]) => !shown.has(p) && s >= 0.78 && s >= best - 0.05).slice(0, 5);
+  const extra = meaning.filter(([p, s]) => !isServicePath(p) && !shown.has(p) && s >= 0.78 && s >= best - 0.05).slice(0, 5);
   results.push(...extra.map(([path]): Result => ({ kind: "по смыслу", title: path.split("/").pop()!.replace(/\.md$/, ""),
     detail: folderOf(path), snippet: null, path, glyph: "file" })));
   renderResults(text);

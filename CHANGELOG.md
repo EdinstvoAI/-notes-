@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.2 — 2026-12-23
+
+Bugfix release for `<notes>` on macOS and Windows.
+- Hid `_notes_*` service folders (such as `_notes_widgets`) from the Notes sidebar, overview, and search (`⌘K` / `Ctrl+K`) (#102).
+
 ## 2.4.1 — 2026-12-23
 
 Security and bugfix maintenance release for `<notes>` on macOS and Windows.

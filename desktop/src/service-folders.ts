@@ -11,14 +11,25 @@ export const SERVICE_FOLDERS = new Set([
   "разделы",
 ]);
 
-/** Является ли папка корневой служебной папкой другого раздела. Подпапки (depth > 0) не скрываются. */
+export function isServiceRootName(name: string): boolean {
+  const norm = name.trim().toLowerCase();
+  return SERVICE_FOLDERS.has(norm) || norm.startsWith("_notes_");
+}
+
+/** Является ли папка корневой служебной папкой другого раздела (`виджеты`, `_notes_widgets` и т. п.). Подпапки (depth > 0) не скрываются. */
 export function isServiceRootFolder(name: string, depth: number): boolean {
-  return depth === 0 && SERVICE_FOLDERS.has(name.trim().toLowerCase());
+  return depth === 0 && isServiceRootName(name);
+}
+
+/** Принадлежит ли путь внутри хранилища корневой служебной папке (`_notes_widgets/...`, `виджеты/...`). */
+export function isServicePath(path: string): boolean {
+  const first = path.replace(/^\/+/, "").split("/")[0] ?? "";
+  return first !== "" && isServiceRootName(first);
 }
 
 /** Запрещает создавать/переименовывать/переносить пользовательскую папку с зарезервированным именем в корень хранилища. */
 export function isReservedRootFolderName(parent: string, name: string): boolean {
-  return parent.trim() === "" && SERVICE_FOLDERS.has(name.trim().toLowerCase());
+  return parent.trim() === "" && isServiceRootName(name);
 }
 
 export function reservedFolderWarning(name: string): string {

@@ -4,7 +4,7 @@ import { editorHTML, renderMermaidSVG, setLinkResolver, parseWidgetSize, updateW
 import { buildPdfDocumentHtml } from "../src/pdf.ts";
 import { matchShortcut, modHint, isEditableTarget } from "../src/hotkeys.ts";
 import { describeCalendarAccess } from "../src/calendar-status.ts";
-import { isReservedRootFolderName, isServiceRootFolder, reservedFolderWarning } from "../src/service-folders.ts";
+import { isReservedRootFolderName, isServicePath, isServiceRootFolder, reservedFolderWarning } from "../src/service-folders.ts";
 import { canMovePath } from "../src/drag.ts";
 import { parseNoteTags, setNoteTags, renameTagInMarkdown, remapFolderTags } from "../src/tags.ts";
 import { resolveEmbed, findBacklinks } from "../src/links.ts";
@@ -171,10 +171,18 @@ test("describeCalendarAccess reports accurate status for macOS and Windows (#63)
 test("service folders are hidden only at vault root and protected from silent overwrite/disappearance", () => {
   assert.equal(isServiceRootFolder("виджеты", 0), true);
   assert.equal(isServiceRootFolder("Виджеты", 0), true);
+  assert.equal(isServiceRootFolder("_notes_widgets", 0), true);
+  assert.equal(isServiceRootFolder("_notes_boards", 0), true);
+  assert.equal(isServiceRootFolder("_notes_widgets", 1), false);
   assert.equal(isServiceRootFolder("виджеты", 1), false); // подпапка Проекты/виджеты видна
   assert.equal(isServiceRootFolder("Проекты", 0), false);
 
+  assert.equal(isServicePath("_notes_widgets/таймер.md"), true);
+  assert.equal(isServicePath("виджеты/калькулятор.md"), true);
+  assert.equal(isServicePath("Проекты/таймер.md"), false);
+
   assert.equal(isReservedRootFolderName("", "виджеты"), true);
+  assert.equal(isReservedRootFolderName("", "_notes_widgets"), true);
   assert.equal(isReservedRootFolderName("", "Доски"), true);
   assert.equal(isReservedRootFolderName("Проекты", "виджеты"), false);
   assert.match(reservedFolderWarning("виджеты"), /зарезервировано/);
