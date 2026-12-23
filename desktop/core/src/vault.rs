@@ -267,14 +267,18 @@ impl Vault {
         }
     }
 
-    /// Переименовать заметку заголовком. Имя занято — добавляем номер, как Finder. Возвращает новый путь.
+    /// Переименовать заметку или папку (#103, #107). Имя занято — добавляем номер, как Finder. Возвращает новый путь.
     pub fn rename(&self, rel: &str, title: &str) -> Result<String, VaultError> {
         let title = title.trim();
+        if title.is_empty() {
+            return Err(VaultError::BadName("пустое имя"));
+        }
         if let Some(why) = windows_problem(title) {
             return Err(VaultError::BadName(why));
         }
         let from = self.resolve(rel)?;
-        if !from.is_file() {
+        let is_dir = from.is_dir();
+        if !from.is_file() && !is_dir {
             return Err(VaultError::NotFound);
         }
         let folder = rel.rsplit_once('/').map_or("", |(f, _)| f);
@@ -290,7 +294,13 @@ impl Vault {
             .collect();
         let mut n = 1;
         let name = loop {
-            let name = if n == 1 { format!("{title}.md") } else { format!("{title} {n}.md") };
+            let name = if is_dir {
+                if n == 1 { title.to_string() } else { format!("{title} {n}") }
+            } else if n == 1 {
+                format!("{title}.md")
+            } else {
+                format!("{title} {n}.md")
+            };
             if !taken.contains(&compare_key(&name)) {
                 break name;
             }

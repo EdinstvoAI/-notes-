@@ -657,6 +657,46 @@ function render() {
 
 // ——— редактор: автосохранение через полсекунды тишины ———
 let saveTimer = 0;
+let pendingSave: { path: string; text: string } | null = null;
+async function flushPendingSave() {
+  if (!pendingSave) return;
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  const item = pendingSave;
+  pendingSave = null;
+  await backend.write(item.path, item.text);
+  if (state.selection.kind === "note" && state.selection.path === item.path) {
+    state.saved = Date.now();
+  }
+}
+
+/** Модалка ввода текста вместо window.prompt (работает в любом WebView, выровненные кнопки #101). */
+function askInput(label: string, initial = ""): Promise<string | null> {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div");
+    overlay.className = "ask-overlay";
+    overlay.innerHTML = `<div class="ask-modal" role="dialog" aria-modal="true">
+      <div class="ask-title">${esc(label)}</div>
+      <input class="ask-field" type="text" value="${esc(initial)}">
+      <div class="ask-btns">
+        <button class="ask-btn ask-cancel" type="button">отмена</button>
+        <button class="ask-btn ask-ok" type="button">готово</button>
+      </div>
+    </div>`;
+    document.body.append(overlay);
+    const input = overlay.querySelector<HTMLInputElement>(".ask-field")!;
+    const close = (val: string | null) => { overlay.remove(); resolve(val); };
+    overlay.querySelector(".ask-cancel")!.addEventListener("click", () => close(null));
+    overlay.querySelector(".ask-ok")!.addEventListener("click", () => close(input.value));
+    overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(null); });
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); close(input.value); }
+      else if (ev.key === "Escape") { ev.preventDefault(); close(null); }
+    });
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+  });
+}
+
 function bindEditor() {
   const editor = page.querySelector<HTMLElement>(".note-text");
   const title = page.querySelector<HTMLInputElement>(".note-title");
@@ -666,14 +706,20 @@ function bindEditor() {
     state.text = text;
     const path = state.selection.path;
     noteTextCache.set(path, text);
+    pendingSave = { path, text };
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
       saveTimer = 0;
-      await backend.write(path, state.text);
-      state.saved = Date.now();
-      const meta = page.querySelector(".note-meta");
-      const n = words(state.text);
-      if (meta) meta.textContent = `изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}`;
+      const item = pendingSave;
+      pendingSave = null;
+      if (!item) return;
+      await backend.write(item.path, item.text);
+      if (state.selection.kind === "note" && state.selection.path === item.path) {
+        state.saved = Date.now();
+        const meta = page.querySelector(".note-meta");
+        const n = words(item.text);
+        if (meta) meta.textContent = `изменено ${when(state.saved / 1000)} · ${n} ${plural(n, "слово", "слова", "слов")}`;
+      }
     }, 500);
   });
   // Заголовок — имя файла: Enter или уход фокуса переименовывают файл.
@@ -753,6 +799,7 @@ async function preloadEmbedSources(markdown: string) {
 }
 
 async function openNote(path: string) {
+  await flushPendingSave();
   state.text = await backend.read(path);
   noteTextCache.set(path, state.text);
   await preloadEmbedSources(state.text);
@@ -810,7 +857,7 @@ app.addEventListener("click", async (e) => {
   }
   if (el.dataset.tagAddNote && state.selection.kind === "note") {
     const existing = allKnownTags();
-    const raw = window.prompt(existing.length ? `Новый тег (уже есть: ${existing.join(", ")}):` : "Введите тег:", "");
+    const raw = await askInput(existing.length ? `Новый тег (уже есть: ${existing.join(", ")}):` : "Введите тег:", "");
     const tag = normalizeTag(raw ?? "");
     if (!tag) return;
     const cur = parseNoteTags(state.text);
@@ -833,7 +880,7 @@ app.addEventListener("click", async (e) => {
   if (el.dataset.tagAddFolder) {
     const folderPath = el.dataset.tagAddFolder;
     const existing = allKnownTags();
-    const raw = window.prompt(existing.length ? `Тег для папки (уже есть: ${existing.join(", ")}):` : "Введите тег для папки:", "");
+    const raw = await askInput(existing.length ? `Тег для папки (уже есть: ${existing.join(", ")}):` : "Введите тег для папки:", "");
     const tag = normalizeTag(raw ?? "");
     if (!tag) return;
     const nextMap = { ...(prefs.folderTags ?? {}) };
@@ -916,12 +963,12 @@ app.addEventListener("click", async (e) => {
   } else if (el.dataset.noteIns && state.selection.kind === "note") {
     let chunk = "";
     if (el.dataset.noteIns === "photo") {
-      const src = window.prompt("Вставьте путь или URL изображения:", "https://notes.makark.ru/preview.png");
+      const src = await askInput("Вставьте путь или URL изображения:", "https://notes.makark.ru/preview.png");
       if (!src?.trim()) return;
       chunk = `\n\n![фото](${src.trim()})\n`;
     } else if (el.dataset.noteIns === "widget") {
       const names = [...widgetCache.keys()];
-      const pick = window.prompt(names.length ? `Имя виджета (${names.join(", ")}):` : "Имя виджета из раздела «виджеты»:", names[0] ?? "калькулятор");
+      const pick = await askInput(names.length ? `Имя виджета (${names.join(", ")}):` : "Имя виджета из раздела «виджеты»:", names[0] ?? "калькулятор");
       if (!pick?.trim()) return;
       chunk = `\n\n\`\`\`widget\nid: ${pick.trim()}\nstate: {}\n\`\`\`\n`;
     } else {
@@ -1194,14 +1241,19 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
   if (path) {
     items.push({ label: "Переименовать…", run: async () => {
       const curName = path.split("/").pop()!.replace(/\.md$/, "");
-      const nextName = window.prompt(folder ? "Новое имя папки:" : "Новое имя заметки:", curName)?.trim();
+      const nextName = (await askInput(folder ? "Новое имя папки:" : "Новое имя заметки:", curName))?.trim();
       if (!nextName || nextName === curName) return;
       try {
+        await flushPendingSave();
         const renamed = await backend.rename(path, nextName);
         undoable("переименование", async () => { await backend.rename(renamed, curName); });
         state.tabs = state.tabs.map((p) => rebase(p, path, renamed));
         state.pins = state.pins.map((p) => rebase(p, path, renamed));
         await backend.setPins(state.pins);
+        if (folder && prefs.folderTags) {
+          prefs = { ...prefs, folderTags: remapFolderTags(prefs.folderTags, path, renamed) };
+          await backend.setPrefs(prefs);
+        }
         state.selection = { ...state.selection, path: rebase(state.selection.path, path, renamed) };
         state.expanded = new Set([...state.expanded].map((p) => rebase(p, path, renamed)));
         await reload();
@@ -1303,6 +1355,8 @@ window.addEventListener("resize", () => {
 // Capture-фаза + проверка KeyboardEvent.code гарантируют работу на Windows (WebView2) и в русской раскладке.
 window.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
+  // Не перехватываем глобальные хоткеи поверх экрана блокировки, онбординга или модалки ввода (#105).
+  if (document.querySelector(".unlock, .unlock-sheet, .onboarding, .ask-overlay")) return;
   const currentOs = os("windows", "macos");
   if (e.key === "Escape" && searchShown()) { e.preventDefault(); closeSearch(); return; }
   if (matchShortcut(e, { key: "z", mod: true, shift: false }, currentOs) && !isEditableTarget(e.target)) {

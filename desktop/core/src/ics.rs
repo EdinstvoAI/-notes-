@@ -23,12 +23,22 @@ fn compact(date: &str) -> String {
 }
 
 fn plus_day(date: &str) -> String {
-    // Конец события «весь день» — следующий день. Считаем по-простому: календарь григорианский.
-    let (y, m, d): (i32, u32, u32) = (date[0..4].parse().unwrap_or(1970), date[5..7].parse().unwrap_or(1), date[8..10].parse().unwrap_or(1));
+    // Конец события «весь день» — следующий день. Разбираем через split, чтобы короткая/битая дата не роняла приложение (#106).
+    let mut parts = date.split('-');
+    let y: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(1970);
+    let m: u32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let d: u32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(1);
     let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
     let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(m as usize).saturating_sub(1).min(11)];
     let (y, m, d) = if d < days { (y, m, d + 1) } else if m < 12 { (y, m + 1, 1) } else { (y + 1, 1, 1) };
     format!("{y:04}{m:02}{d:02}")
+}
+
+fn parse_hm(time: &str) -> u32 {
+    let mut parts = time.trim().split(':');
+    let h = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0).min(23);
+    let m = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0).min(59);
+    h * 60 + m
 }
 
 /// `stamp` — момент сборки в UTC, `20261101T120000Z`: его требует формат (DTSTAMP).
@@ -40,7 +50,7 @@ pub fn calendar(tasks: &[(String, Task)], stamp: &str) -> String {
         out.push_str(&format!("UID:{}\r\nDTSTAMP:{stamp}\r\n", uid(note, &t.title)));
         match &t.time {
             Some(time) => {
-                let start: u32 = time[0..2].parse::<u32>().unwrap_or(0) * 60 + time[3..5].parse::<u32>().unwrap_or(0);
+                let start = parse_hm(time);
                 let end = (start + t.minutes.unwrap_or(60)).min(23 * 60 + 59);
                 out.push_str(&format!("DTSTART:{}T{:02}{:02}00\r\n", compact(date), start / 60, start % 60));
                 out.push_str(&format!("DTEND:{}T{:02}{:02}00\r\n", compact(date), end / 60, end % 60));
@@ -81,5 +91,11 @@ mod tests {
         assert!(ics.contains("SUMMARY:✓ хлеб"));
         assert_eq!(uid("a", "b"), uid("a", "b"));
         assert_ne!(uid("a", "b"), uid("a", "c"));
+
+        // Время вида «9:00» (без ведущего нуля) не должно паниковать (#106).
+        let mut short = parse_task("- [ ] утренний звонок 📅 2026-11-02", 3).unwrap();
+        short.time = Some("9:00".to_string());
+        let ics_short = calendar(&[("Входящие.md".to_string(), short)], "20261101T120000Z");
+        assert!(ics_short.contains("DTSTART:20261102T090000\r\nDTEND:20261102T100000"));
     }
 }

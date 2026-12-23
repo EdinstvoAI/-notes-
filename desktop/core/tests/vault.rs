@@ -214,3 +214,17 @@ fn link_outside_vault_rejected() {
     // Внутренние обычные пути по-прежнему работают.
     assert!(v.read("Входящие.md").is_ok());
 }
+
+#[test]
+fn rename_folder_preserves_children() {
+    let d = tempfile::tempdir().unwrap();
+    let v = Vault::open(d.path()).unwrap();
+    v.create_folder("", "Проекты").unwrap();
+    v.write("Проекты/план.md", "# План").unwrap();
+
+    // Переименование папки должно работать без ошибки NotFound и без добавления .md (#103, #107).
+    let renamed = v.rename("Проекты", "Архив").unwrap();
+    assert_eq!(renamed, "Архив");
+    assert_eq!(v.read("Архив/план.md").unwrap(), "# План");
+    assert!(!d.path().join("Проекты").exists());
+}

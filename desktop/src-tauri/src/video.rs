@@ -27,6 +27,11 @@ pub struct Item {
     pub model: Option<String>,
     #[serde(default)]
     pub saved_note: Option<String>,
+    /// Прогресс распознавания (0–100) и этап (#110).
+    #[serde(default)]
+    pub progress: Option<u8>,
+    #[serde(default)]
+    pub stage: Option<String>,
 }
 
 fn dir(app: &AppHandle) -> PathBuf {
@@ -82,11 +87,20 @@ pub fn add(app: AppHandle, path: String, added: String) -> Result<Item, String> 
         folder: None,
         model: None,
         saved_note: None,
+        progress: Some(5),
+        stage: Some("подготовка файла…".into()),
     };
     update(&app, item.clone());
     let mut working = item.clone();
     std::thread::spawn(move || {
+        let emit_progress = |app: &AppHandle, w: &mut Item, pct: u8, stage: &str| {
+            w.progress = Some(pct);
+            w.stage = Some(stage.into());
+            update(app, w.clone());
+            let _ = app.emit("video", w.clone());
+        };
         let result = (|| -> Result<Transcript, String> {
+            emit_progress(&app, &mut working, 15, "декодируем аудио…");
             let samples = media::decode(&p)?;
             working.duration = samples.len() as f64 / notes_speech::SAMPLE_RATE as f64;
             let store = crate::dictation::store(&app);
@@ -95,11 +109,14 @@ pub fn add(app: AppHandle, path: String, added: String) -> Result<Item, String> 
             if !store.is_installed(which) {
                 return Err("модель не скачана: настройки → надиктовка".into());
             }
+            emit_progress(&app, &mut working, 35, "загружаем модель…");
             let model = notes_speech::load(which, &store.folder(which), &lang)?;
+            emit_progress(&app, &mut working, 55, "распознаём речь…");
             let mut t = Transcript { segments: model.segments(&samples), ..Default::default() };
-            // Спикеры — если их модели скачаны (настройки → надиктовка), как на маке.
+            // Спикеры — если их модели скачаны (настройки → надиктовка), как на маке (#109).
             let speakers = notes_speech::speakers::Speakers::new(&store.root);
             if speakers.is_installed() {
+                emit_progress(&app, &mut working, 85, "определяем спикеров…");
                 if let Ok(turns) = speakers.turns(&samples) {
                     t.assign(&turns);
                 }
@@ -109,9 +126,15 @@ pub fn add(app: AppHandle, path: String, added: String) -> Result<Item, String> 
         match result {
             Ok(t) => {
                 working.words = Some(t.words());
+                working.progress = Some(100);
+                working.stage = None;
                 let _ = put(&app, &working.id, &t);
             }
-            Err(e) => working.error = Some(e),
+            Err(e) => {
+                working.error = Some(e);
+                working.progress = None;
+                working.stage = None;
+            }
         }
         update(&app, working.clone());
         let _ = app.emit("video", working);

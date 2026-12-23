@@ -8,7 +8,7 @@ import { icon } from "./icons";
 import { showMenu } from "./menu";
 import { DROPZONE, shader } from "./gl";
 
-interface Item { id: string; title: string; source: string; added: string; duration: number; words: number | null; error?: string | null; folder?: string | null }
+interface Item { id: string; title: string; source: string; added: string; duration: number; words: number | null; error?: string | null; folder?: string | null; progress?: number | null; stage?: string | null }
 interface Segment { start: number; end: number; text: string; speaker?: number }
 interface Transcript { segments: Segment[]; names: Record<string, string> }
 
@@ -96,10 +96,10 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
 
   const clockOf = (d: number) => d > 0 ? " · " + clock(d) : "";
   const meta = (i: Item) => i.error ? "файл недоступен, добавь заново"
-    : working(i) ? i.source.split(".").pop()!.toLowerCase() + clockOf(i.duration)
+    : working(i) ? `${i.stage ?? "распознаём…"}${i.progress != null ? ` · ${i.progress}%` : ""}${clockOf(i.duration)}`
     : `${i.added.slice(0, 10).split("-").reverse().slice(0, 2).join(".")}${clockOf(i.duration)} · ${i.words} ${plural(i.words ?? 0, "слово", "слова", "слов")}`;
   const videoRow = (i: Item) => `<div class="video-row" data-vrow="${i.id}">${icon("video")}<div><b>${esc(i.title)}</b><small>${esc(meta(i))}</small></div>
-    ${working(i) ? `<span class="video-bar"><i></i></span>`
+    ${working(i) ? `<span class="video-bar"><i${i.progress != null ? ` style="width:${i.progress}%;animation:none"` : ""}></i></span>`
       : i.error ? `<button class="quiet-link" data-vdel="${i.id}">убрать</button>`
       : `<button class="quiet-link" data-vid="${i.id}">открыть</button><button class="quiet-link" data-vdel="${i.id}">удалить</button>`}</div>`;
   const group = (title: string, list: Item[]) => list.length ? `<div class="video-group">${title}</div>${list.map(videoRow).join("")}` : "";
@@ -119,7 +119,9 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
 
   async function renderItem(item: Item) {
     if (item.words === null && !item.error) {
-      root.innerHTML = `<div class="video"><h1>${esc(item.title)}</h1><p class="video-sub">распознаём… это идёт на этом компьютере</p><div class="video-progress"><i></i></div></div>`;
+      const stageText = item.stage ? `${esc(item.stage)}${item.progress != null ? ` (${item.progress}%)` : ""}` : "распознаём… это идёт на этом компьютере";
+      const barStyle = item.progress != null ? ` style="width:${item.progress}%;animation:none"` : "";
+      root.innerHTML = `<div class="video"><h1>${esc(item.title)}</h1><p class="video-sub">${stageText}</p><div class="video-progress"><i${barStyle}></i></div></div>`;
       return;
     }
     if (item.error) {

@@ -22,7 +22,7 @@ pub fn watch(app: AppHandle, root: PathBuf) {
     if w.watch(&root, RecursiveMode::Recursive).is_err() {
         return;
     }
-    *WATCHER.lock().unwrap() = Some(w);
+    *WATCHER.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
     std::thread::spawn(move || loop {
         let Ok(first) = rx.recv() else { return };
         let mut paths = vec![first];
@@ -39,7 +39,10 @@ pub fn watch(app: AppHandle, root: PathBuf) {
 
 fn relative(root: &Path, p: &Path) -> Option<String> {
     let rel = p.strip_prefix(root).ok()?;
-    if rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+    if rel.components().any(|c| {
+        let s = c.as_os_str().to_string_lossy();
+        s.starts_with('.') || s.starts_with("_notes_") || s.ends_with(".tmp-notes") || s.contains(".sb-")
+    }) {
         return None;
     }
     Some(rel.to_string_lossy().replace('\\', "/"))
