@@ -9,6 +9,7 @@ import { canMovePath } from "../src/drag.ts";
 import { parseNoteTags, setNoteTags, renameTagInMarkdown, remapFolderTags } from "../src/tags.ts";
 import { resolveEmbed, findBacklinks } from "../src/links.ts";
 import { compareSemver, isSafeGithubReleaseUrl, parseReleaseResponse, selectReleaseAsset } from "../src/updates.ts";
+import { filterSkills, SKILL_CATEGORIES, SKILLS } from "../src/skills-catalog.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -316,4 +317,21 @@ test("persists and clamps per-instance widget dimensions without losing state (#
   assert.match(html, /width:min\(500px, 100%\)/);
   assert.match(html, /height:260px/);
   assert.match(html, /data-wresize="se"/);
+});
+
+test("AI skills catalog covers categories, educational materials, folder knowledge org, SVG and widgets (#67)", () => {
+  assert.equal(SKILL_CATEGORIES.length, 10);
+  const study = filterSkills("учёба", "");
+  assert.ok(study.length >= 3);
+  assert.ok(study.some((s) => s.name === "notes-study-guide"));
+  assert.ok(study.some((s) => s.name === "notes-flashcards"));
+
+  const kb = filterSkills("база знаний", "пап");
+  assert.ok(kb.some((s) => s.name === "notes-knowledge-architect"));
+  assert.ok(kb.some((s) => s.name === "notes-folder-audit"));
+
+  // Мульти-категорийность и поиск по SVG/диаграммам
+  const svg = filterSkills("all", "svg");
+  assert.ok(svg.some((s) => s.name === "notes-svg-diagrams" && s.categories.length > 1));
+  assert.equal(filterSkills("all", "").length, SKILLS.length);
 });

@@ -4,30 +4,14 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Prefs } from "./api";
-import { icon, type Glyph } from "./icons";
+import { icon } from "./icons";
 import { showMenu } from "./menu";
 import { blurIn } from "./motion";
 import { os } from "./platform";
+import { filterSkills, SKILL_CATEGORIES, SKILLS, type SkillCategory } from "./skills-catalog";
 
 type Agent = "claude" | "codex" | "cursor";
 const AGENTS: [Agent, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["cursor", "Cursor"]];
-
-const SKILLS = [
-  { name: "notes-assistant", title: "помощник по заметкам", about: "отвечает, опираясь на заметки, и ссылается на них",
-    text: "У тебя есть MCP-сервер notes — мои Markdown-заметки. Прежде чем отвечать, ищи в них (search_notes) и читай найденное (read_note). Ссылайся на путь заметки. Новое записывай отдельной заметкой (create_note), старые не переписывай." },
-  { name: "notes-inbox", title: "разбор входящих", about: "раскладывает «Входящие» на задачи и заметки",
-    text: "Прочитай «Входящие.md» через MCP notes. Разложи мысли: дела — задачами (add_task, со сроком, если он есть), идеи — отдельными заметками в подходящие папки (create_note). В конце — короткий список, что куда ушло." },
-  { name: "notes-planner", title: "планировщик задач", about: "собирает открытые задачи в план на день",
-    text: "Через MCP notes возьми открытые задачи (list_tasks). Сгруппируй: сегодня, неделя, без срока. Предложи план на день — три главных дела. Новые задачи добавляй через add_task в «Входящие.md»." },
-  { name: "notes-weekly", title: "итоги недели", about: "что сделано и что осталось — отдельной заметкой",
-    text: "Через MCP notes посмотри заметки, изменённые за последние 7 дней (list_notes, свежие сверху), и задачи (list_tasks с include_done). Напиши итоги недели: что сделано, что осталось, что застряло. Сохрани новой заметкой «Итоги недели ГГГГ-ММ-ДД» (create_note)." },
-  { name: "notes-meeting", title: "конспект встречи", about: "из сырого текста — решения, задачи и заметка",
-    text: "Я даю сырой текст или расшифровку встречи. Выдели решения, открытые вопросы и задачи с ответственными и сроками. Сохрани конспект новой заметкой (create_note) в папку «Работа», задачи — через add_task в эту же заметку." },
-  { name: "notes-links", title: "поиск связей", about: "находит заметки на ту же тему и предлагает связи",
-    text: "Возьми заметку, которую я назову (read_note). Найди через search_notes заметки на ту же тему по ключевым словам. Перечисли связанные с путями и одной строкой — чем они связаны. Сами заметки не меняй." },
-  { name: "notes-widgets", title: "графики и виджеты", about: "вставляет HTML-графики, карточки показателей и таблицы в заметку",
-    text: "Строй графики, карточки показателей и таблицы прямо в Markdown-заметках с помощью блока ```html ... ``` между абзацами. Требования к формату: только безопасный HTML и встроенный CSS (допускается безопасное подмножество SVG: svg, g, rect, circle, line, path, text); без <script>, без JavaScript, без CDN, без внешних ссылок и url(). Примеры: 1) столбчатый график — flex-контейнер с подписями и полосами заданной ширины/высоты в процентах или простой <svg viewBox>; 2) карточка показателей — grid из карточек с крупным значением и подписью; 3) таблица — <table> с <thead> и <tbody>. Используй только уже доступные разрешённые инструменты MCP, не расширяй права и не переписывай соседний текст заметки. Если запись через MCP отключена (только чтение) или редактирование существующей заметки недоступно, верни готовый блок ```html ... ``` в ответе для ручной вставки. Если по данным нельзя построить график без искажения смысла, покажи таблицу и явно укажи, каких данных не хватает — не додумывай значения." },
-];
 
 interface Info { exe: string; recent: [number, string, string][]; tokens: number }
 
@@ -57,6 +41,8 @@ export async function mountMcp(root: HTMLElement, sidebar: HTMLElement, host: Mc
   let info: Info = { exe: "", recent: [], tokens: 0 };
   let installed: boolean[] = [];
   let copied = "";
+  let skillCat: SkillCategory | "all" = "all";
+  let skillQuery = "";
 
   async function load() {
     if (host.inTauri) {
@@ -80,11 +66,21 @@ export async function mountMcp(root: HTMLElement, sidebar: HTMLElement, host: Mc
       : `<h1>mcp</h1><p class="settings-sub">${os("локальный сервер: claude code, codex и cursor работают с заметками на этом компьютере, без сети", "локальный сервер: claude code, codex и cursor работают с заметками на этом mac, без сети")}</p>`;
     let body = row("нейросеть", name, `<button class="pill" data-agent>изменить</button>`);
     if (skillsPage) {
-      // Карточками, как SkillCard на маке: значок кораллом, название, что делает, кнопка внизу.
-      const GLYPHS: Glyph[] = ["search", "notes", "task", "calendar", "microphone", "spark"];
-      body += `<div class="skill-cards">${SKILLS.map((s, i) => `<div class="skill-card">${icon(GLYPHS[i] ?? "spark", 20)}
-        <b>${s.title}</b><small>${s.about}</small>${agent === "cursor" ? copy(`skill:${s.name}`)
-        : `<button class="pill" data-install="${i}">${installed[i] ? "установлен" : "установить"}</button>`}</div>`).join("")}</div>`;
+      const visible = filterSkills(skillCat, skillQuery);
+      const cats: (SkillCategory | "all")[] = ["all", ...SKILL_CATEGORIES];
+      body += `<div class="skill-filter-bar">`
+        + `<input class="skill-search" type="search" placeholder="поиск навыков…" value="${esc(skillQuery)}" data-skill-search>`
+        + `<div class="skill-cats">${cats.map((c) => `<button class="pill${skillCat === c ? " on" : ""}" data-skill-cat="${c}">${c === "all" ? "все" : c}</button>`).join("")}</div>`
+        + `</div>`;
+      body += visible.length
+        ? `<div class="skill-cards">${visible.map((s) => {
+            const idx = SKILLS.indexOf(s);
+            const tags = s.categories.map((c) => `<span class="skill-tag">${c}</span>`).join("");
+            return `<div class="skill-card">${icon(s.glyph, 20)}
+              <b>${s.title}</b><small>${s.about}</small><div class="skill-tags">${tags}</div>${agent === "cursor" ? copy(`skill:${s.name}`)
+              : `<button class="pill" data-install="${idx}">${installed[idx] ? "установлен" : "установить"}</button>`}</div>`;
+          }).join("")}</div>`
+        : `<small class="mcp-empty">по запросу ничего не нашлось</small>`;
     } else {
       body += row("подключить", agent === "cursor" ? "вставь в %USERPROFILE%\\.cursor\\mcp.json" : "команда в терминал, один раз", copy("connect"))
         + row("закрытые папки", hidden.length ? esc([...hidden].sort().join(", ")) : "нет — видно всё хранилище", `<button class="pill" data-hidden>выбрать</button>`)
@@ -125,11 +121,23 @@ export async function mountMcp(root: HTMLElement, sidebar: HTMLElement, host: Mc
     } else if (b.dataset.clear !== undefined) {
       if (host.inTauri) await invoke("mcp_clear_log");
       await load();
+    } else if (b.dataset.skillCat) {
+      skillCat = b.dataset.skillCat as SkillCategory | "all";
+      paint();
     } else if (b.dataset.install) {
       const s = SKILLS[Number(b.dataset.install)];
       if (host.inTauri) await invoke("mcp_install_skill", { agent, name: s.name, title: s.title, about: s.about, text: s.text }).catch(() => {});
       await load();
     }
+  };
+  root.oninput = (e) => {
+    const inp = (e.target as HTMLElement).closest<HTMLInputElement>("[data-skill-search]");
+    if (!inp) return;
+    skillQuery = inp.value;
+    const pos = inp.selectionStart ?? skillQuery.length;
+    paint();
+    const next = root.querySelector<HTMLInputElement>("[data-skill-search]");
+    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
   };
   sidebar.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-mcp]");
