@@ -41,7 +41,7 @@ export function buildPdfDocumentHtml(opts: PdfExportOptions): PdfBuildResult {
   // Встроенные интерактивные HTML-виджеты не могут исполнять JS в статичном PDF:
   // вместо тихой потери показываем понятную карточку с названием виджета и предупреждение.
   body = body.replace(
-    /<div class="md-block md-widget-block"[^>]*data-widget-id="([^"]*)"[^>]*>[\s\S]*?<\/iframe>\s*<\/div>/gi,
+    /<div class="md-block md-widget-block"[^>]*data-widget-id="([^"]*)"[^>]*>[\s\S]*?<\/iframe>(?:\s*<div class="md-widget-resize[^"]*"[^>]*><\/div>)*\s*<\/div>/gi,
     (_match, rawName: string) => {
       const name = rawName.trim() || "виджет";
       warnings.push(`Интерактивный виджет «${name}» не может быть встроен в статичный PDF — заменён заглушкой.`);
