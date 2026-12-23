@@ -4,7 +4,7 @@
 // и переключение «показ / markdown». Хранение — обычные Markdown-файлы (`презентации/**/*.md`).
 
 import type { Api, Folder, Note } from "./api.ts";
-import { sanitizeWidgetHTML } from "./editor.ts";
+import { renderMermaidSVG, sanitizeWidgetHTML } from "./editor.ts";
 import { icon } from "./icons.ts";
 import { isEditableTarget, matchShortcut } from "./hotkeys.ts";
 import { renderLatexMath } from "./math.ts";
@@ -55,6 +55,8 @@ function inlineMd(text: string): string {
     }
     return esc(part)
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*(.+?)\*/g, "<em>$1</em>")
+      .replace(/~~(.+?)~~/g, "<del>$1</del>")
       .replace(/`([^`]+)`/g, "<code>$1</code>");
   }).join("");
 }
@@ -68,12 +70,27 @@ const isTblRow = (l: string) => /^\s*\|?.+\|.+\|?\s*$/.test(l);
 const isTblSep = (l: string) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(l);
 const splitRow = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 
-/** Рендер слайда Markdown (#54, #56): заголовки, списки, цитаты, картинки, GFM-таблицы, LaTeX и статический HTML без JS. */
+/** Рендер слайда Markdown (#54, #56, #71): заголовки, списки (ul/ol), цитаты, картинки, диаграммы, GFM-таблицы, LaTeX, 2 колонки и статический HTML без JS. */
 export function renderSlideHTML(slideMd: string, widgetCodes?: Map<string, string>): string {
-  const lines = slideMd.replace(/<!--\s*layout:[\s\S]*?-->/gi, "").split("\n");
+  const layout = slideLayout(slideMd);
+  const cleaned = slideMd.replace(/<!--\s*layout:[\s\S]*?-->/gi, "").trim();
+  // Поддержка явного разделителя колонок `:::` в макете columns (#71).
+  if (layout === "columns" && /\n:::\n/.test(cleaned)) {
+    const [headAndLeft, ...restCols] = cleaned.split(/\n:::\n/);
+    const headMatch = /^(#{1,3}\s+.+)\n+([\s\S]*)$/.exec(headAndLeft.trim());
+    const heading = headMatch ? renderSlideBody(headMatch[1], widgetCodes) : "";
+    const leftBody = headMatch ? headMatch[2] : headAndLeft;
+    const cols = [leftBody, ...restCols].map((c) => `<div class="slide-col">${renderSlideBody(c, widgetCodes)}</div>`).join("");
+    return `${heading}<div class="slide-cols">${cols}</div>`;
+  }
+  return renderSlideBody(cleaned, widgetCodes);
+}
+
+function renderSlideBody(slideBody: string, widgetCodes?: Map<string, string>): string {
+  const lines = slideBody.split("\n");
   const out: string[] = [];
-  let inList = false;
-  const closeList = () => { if (inList) { out.push("</ul>"); inList = false; } };
+  let listTag: "ul" | "ol" | null = null;
+  const closeList = () => { if (listTag) { out.push(`</${listTag}>`); listTag = null; } };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i].trim();
@@ -96,23 +113,31 @@ export function renderSlideHTML(slideMd: string, widgetCodes?: Map<string, strin
       continue;
     }
 
-    // Статический HTML-виджет (```html или ссылка ```widget — строго без JS и сети, #54)
-    const fence = /^```(html|widget)\s*$/i.exec(line);
+    // Диаграммы, статический HTML-виджет (```mermaid/diagram/scheme/html/widget — строго без JS и сети, #54, #71)
+    const fence = /^```(html|widget|mermaid|diagram|scheme)\s*$/i.exec(line);
     if (fence) {
       closeList();
       const kind = fence[1].toLowerCase();
       let j = i + 1;
       const body: string[] = [];
       while (j < lines.length && !/^```\s*$/.test(lines[j].trim())) { body.push(lines[j]); j++; }
-      let rawHtml = body.join("\n");
-      if (kind === "widget") {
-        const id = rawHtml.match(/^id:\s*(.+)$/im)?.[1]?.trim() ?? "";
-        rawHtml = (id && widgetCodes?.get(id.toLowerCase())) || `<div style="padding:10px;opacity:.6">виджет «${esc(id || "?")}»</div>`;
+      const rawBody = body.join("\n");
+      if (kind === "mermaid" || kind === "diagram" || kind === "scheme") {
+        const res = renderMermaidSVG(rawBody);
+        out.push(res.ok
+          ? `<div class="slide-diagram">${res.svg}</div>`
+          : `<div class="math-err">схема: ${esc(res.error)}</div>`);
+      } else {
+        let rawHtml = rawBody;
+        if (kind === "widget") {
+          const id = rawHtml.match(/^id:\s*(.+)$/im)?.[1]?.trim() ?? "";
+          rawHtml = (id && widgetCodes?.get(id.toLowerCase())) || `<div style="padding:10px;opacity:.6">виджет «${esc(id || "?")}»</div>`;
+        }
+        const clean = sanitizeWidgetHTML(rawHtml);
+        out.push(clean.ok
+          ? `<div class="slide-html-widget md-html-sandbox">${clean.html}</div>`
+          : `<div class="math-err">HTML-виджет: ${esc(clean.error)}</div>`);
       }
-      const clean = sanitizeWidgetHTML(rawHtml);
-      out.push(clean.ok
-        ? `<div class="slide-html-widget md-html-sandbox">${clean.html}</div>`
-        : `<div class="math-err">HTML-виджет: ${esc(clean.error)}</div>`);
       i = j < lines.length ? j + 1 : j;
       continue;
     }
@@ -145,8 +170,11 @@ export function renderSlideHTML(slideMd: string, widgetCodes?: Map<string, strin
     else if (line.startsWith("### ")) { closeList(); out.push(`<h3>${inlineMd(line.slice(4))}</h3>`); }
     else if (line.startsWith("> ")) { closeList(); out.push(`<blockquote>${inlineMd(line.slice(2))}</blockquote>`); }
     else if (/^[-*]\s+/.test(line)) {
-      if (!inList) { out.push("<ul>"); inList = true; }
+      if (listTag !== "ul") { closeList(); out.push("<ul>"); listTag = "ul"; }
       out.push(`<li>${inlineMd(line.replace(/^[-*]\s+/, ""))}</li>`);
+    } else if (/^\d+\.\s+/.test(line)) {
+      if (listTag !== "ol") { closeList(); out.push("<ol>"); listTag = "ol"; }
+      out.push(`<li>${inlineMd(line.replace(/^\d+\.\s+/, ""))}</li>`);
     } else {
       closeList();
       out.push(`<p>${inlineMd(line)}</p>`);
@@ -216,7 +244,13 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
       id: "columns",
       name: "две колонки",
       wire: `<div class="tpl-wire"><i class="w-h2"></i><div class="w-cols"><div><i class="w-li"></i><i class="w-li short"></i></div><div><i class="w-li"></i><i class="w-li short"></i></div></div></div>`,
-      md: "<!-- layout: columns -->\n## сравнение\n\n- слева: идея 1\n- слева: идея 2\n\n- справа: итог 1\n- справа: итог 2",
+      md: "<!-- layout: columns -->\n## сравнение\n\n- слева: идея 1\n- слева: идея 2\n:::\n- справа: итог 1\n- справа: итог 2",
+    },
+    {
+      id: "diagram",
+      name: "схема",
+      wire: `<div class="tpl-wire"><i class="w-h2"></i><div class="w-img"></div></div>`,
+      md: "## архитектура\n\n```mermaid\nflowchart LR\n  A[Идея] --> B[Прототип] --> C[Релиз]\n```",
     },
     {
       id: "image",

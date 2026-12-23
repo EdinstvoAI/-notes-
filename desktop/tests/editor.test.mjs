@@ -361,3 +361,14 @@ test("board markdown round-trips textColor, strokeWidth, rotation, bold, italic 
   assert.equal(item.italic, true);
   assert.equal(restored.pages[0].strokes[0].width, 8);
 });
+
+test("renders diagrams, two-column grid, ordered lists and inline formatting in slides (#71)", () => {
+  const cols = renderSlideHTML("<!-- layout: columns -->\n## План\n\n1. *Шаг* один\n:::\n- ~~старое~~ **новое**");
+  assert.match(cols, /class="slide-cols"/);
+  assert.match(cols, /<ol><li><em>Шаг<\/em> один<\/li><\/ol>/);
+  assert.match(cols, /<del>старое<\/del> <strong>новое<\/strong>/);
+
+  const diag = renderSlideHTML("## Схема\n\n```mermaid\nflowchart LR\n  A[Старт] --> B[Финиш]\n```");
+  assert.match(diag, /class="slide-diagram"/);
+  assert.match(diag, /<svg class="mermaid-svg"/);
+});
