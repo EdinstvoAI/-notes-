@@ -33,6 +33,12 @@ const patterns: [RegExp, Repl, Repl][] = [
   [/^не скачалось: (.+)$/, "download failed: $1", "preuzimanje nije uspelo: $1"],
   [/^только русский, сразу с пунктуацией, (\d+(?:,\d+)?) (мб|гб)( · скачано)?$/, (_, n, u, d) => `Russian only, with punctuation, ${n.replace(",", ".")} ${u === "гб" ? "GB" : "MB"}${d ? " · downloaded" : ""}`, (_, n, u, d) => `samo ruski, sa interpunkcijom, ${n} ${u === "гб" ? "GB" : "MB"}${d ? " · preuzeto" : ""}`],
   [/^99 языков, (\d+(?:,\d+)?) (мб|гб)( · скачано)?$/, (_, n, u, d) => `99 languages, ${n.replace(",", ".")} ${u === "гб" ? "GB" : "MB"}${d ? " · downloaded" : ""}`, (_, n, u, d) => `99 jezika, ${n} ${u === "гб" ? "GB" : "MB"}${d ? " · preuzeto" : ""}`],
+  [/^доступна новая версия (.+)$/i, "new version $1 is available", "dostupna je nova verzija $1"],
+  [/^перенесено в «(.+)»$/, "moved to “$1”", "premešteno u «$1»"],
+  [/^связь · (.+)$/, "link · $1", "veza · $1"],
+  [/^схема · (.+)$/, "diagram · $1", "dijagram · $1"],
+  [/^виджет · (.+)$/, "widget · $1", "vidžet · $1"],
+  [/^имя «(.+)» зарезервировано для системного раздела — выберите другое$/, "name “$1” is reserved for a system section — choose another", "ime «$1» je rezervisano za sistemski odeljak — izaberi drugo"],
 ];
 let lang: Lang = "ru";
 const USER = ".note-text, .note-title, .transcript, .task-title, .task-note, [data-note], [data-folder], [data-file], .card, .note-row, .tab, .result-head, .snippet, .device-code, input, textarea";
