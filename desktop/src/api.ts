@@ -47,6 +47,8 @@ export interface Prefs {
   safeLockSeconds?: number;
   /** Теги папок: путь папки → список нормализованных тегов (#74). */
   folderTags?: Record<string, string[]>;
+  /** Отключённые опциональные разделы в шапке (#72). Файлы не удаляются. */
+  disabledSections?: string[];
 }
 
 export interface GithubStatus { signed_in: boolean; remote: string | null; unpushed: boolean }

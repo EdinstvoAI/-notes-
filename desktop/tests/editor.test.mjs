@@ -11,6 +11,7 @@ import { resolveEmbed, findBacklinks } from "../src/links.ts";
 import { compareSemver, isSafeGithubReleaseUrl, parseReleaseResponse, selectReleaseAsset } from "../src/updates.ts";
 import { filterSkills, SKILL_CATEGORIES, SKILLS } from "../src/skills-catalog.ts";
 import { parseBoardMarkdown, serializeBoardMarkdown } from "../src/boards.ts";
+import { normalizeDisabledSections, isSectionEnabled, parseCustomSectionManifest, createCustomSectionTemplate } from "../src/sections.ts";
 
 test("formats inline markdown without losing raw syntax", () => {
   const html = editorHTML("# Заголовок\nОбычный **жирный**, *курсив*, `код` и ~~старое~~.");
@@ -371,4 +372,18 @@ test("renders diagrams, two-column grid, ordered lists and inline formatting in 
   const diag = renderSlideHTML("## Схема\n\n```mermaid\nflowchart LR\n  A[Старт] --> B[Финиш]\n```");
   assert.match(diag, /class="slide-diagram"/);
   assert.match(diag, /<svg class="mermaid-svg"/);
+});
+
+test("normalizeDisabledSections protects notes/calendar/settings and parses custom lazy sections (#72)", () => {
+  const res = normalizeDisabledSections(["tasks", "calendar", "notes", "settings", "video", "tasks", "unknown"]);
+  assert.deepEqual(res, ["tasks", "video"]);
+  assert.equal(isSectionEnabled("calendar", res), true);
+  assert.equal(isSectionEnabled("notes", res), true);
+  assert.equal(isSectionEnabled("tasks", res), false);
+  assert.equal(isSectionEnabled("boards", res), true);
+
+  const tpl = createCustomSectionTemplate("Трекер");
+  const manifest = parseCustomSectionManifest(tpl, "разделы/Трекер.md");
+  assert.equal(manifest.title, "Трекер");
+  assert.match(manifest.code, /n-card/);
 });

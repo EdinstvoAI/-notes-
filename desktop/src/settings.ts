@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Api, Prefs } from "./api";
 import { describeCalendarAccess } from "./calendar-status";
 import { icon, type Glyph } from "./icons";
+import { createCustomSectionTemplate, CUSTOM_SECTIONS_ROOT, OPTIONAL_SECTIONS, normalizeDisabledSections } from "./sections";
 import { choosePin, lockApi, type LockState } from "./lock";
 import { os, hello } from "./platform";
 import { blurIn } from "./motion";
@@ -138,7 +139,8 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
 
   function body(): string {
     switch (page) {
-      case "general":
+      case "general": {
+        const disabled = new Set(normalizeDisabledSections(prefs.disabledSections));
         return row("тема", "", choice("theme", prefs.theme ?? "system", [["system", "как в системе"], ["light", "светлая"], ["dark", "тёмная"]]))
           + row("язык", "", choice("uiLanguage", prefs.uiLanguage ?? "system", [["system", "как в системе"], ["ru", "Русский"], ["en", "English"], ["sr", "Srpski"]]))
           + row(os("открывать при входе в windows", "открывать при входе в mac"), "чтобы надиктовка работала сразу после входа",
@@ -146,7 +148,12 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
           + row("размер текста заметок", "", choice("textSize", prefs.textSize ?? 15, [13, 15, 17, 19].map((n) => [n, String(n)])))
           + row("проверка орфографии", "подчёркивать слова с ошибками", toggle("spellcheck", prefs.spellcheck ?? true))
           + (intelligence.supported ? row("apple intelligence", intelligence.reason ?? "кратко для заметок, на этом mac", intelligence.reason ? "" : toggle("intelligence", prefs.intelligence ?? false)) : "")
+          + `<div class="caption-line">разделы приложения</div>`
+          + OPTIONAL_SECTIONS.map((sec) => row(sec.title, sec.description, toggle(`section:${sec.id}`, !disabled.has(sec.id)))).join("")
+          + row("подключаемые разделы", "внешние разделы из папки «разделы/» загружаются по требованию и не увеличивают бандл", pill("custom-section", "+ подключить"))
+          + note("встроенные опциональные разделы вынесены в ленивые чанки (грузится только открытый); отключение скрывает раздел без удаления файлов")
           + note(os("настройки хранятся на этом компьютере, в заметки не попадают", "настройки хранятся на этом mac, в заметки не попадают"));
+      }
       case "sync": {
         // Как SyncPage на маке: хранилище, история, github, как часто, последняя версия и отправка.
         const every = (m: number) => m === 1440 ? "раз в сутки" : m === 10080 ? "раз в неделю" : m % 60 === 0 ? (m === 60 ? "раз в час" : `раз в ${m / 60} ч`) : `раз в ${m} мин`;
@@ -321,6 +328,13 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       return;
     }
     if (!prefsReady) return;
+    if (b.dataset.toggle?.startsWith("section:")) {
+      const id = b.dataset.toggle.slice(8);
+      const off = new Set(normalizeDisabledSections(prefs.disabledSections));
+      if (off.has(id)) off.delete(id); else off.add(id);
+      await save({ ...prefs, disabledSections: normalizeDisabledSections([...off]) });
+      return;
+    }
     if (b.dataset.toggle?.startsWith("folder:")) {
       const f = b.dataset.toggle.slice(7);
       const off = new Set(prefs.excludedFolders ?? []);
@@ -467,6 +481,13 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
     } else if (b.dataset.set === "templates") {
       await host.ensureFolder("шаблоны");
       if (host.backend.inTauri) await host.backend.reveal("шаблоны");
+    } else if (b.dataset.set === "custom-section") {
+      const name = window.prompt("Название нового подключаемого раздела:", "трекер")?.trim();
+      if (!name) return;
+      await host.ensureFolder(CUSTOM_SECTIONS_ROOT);
+      const created = await host.backend.create(CUSTOM_SECTIONS_ROOT, name);
+      await host.backend.write(created, createCustomSectionTemplate(name));
+      if (host.backend.inTauri) await host.backend.reveal(CUSTOM_SECTIONS_ROOT);
     } else if (b.dataset.set === "ics") {
       if (await host.backend.exportIcs()) { b.textContent = "сохранено"; setTimeout(() => (b.textContent = "сохранить .ics"), 1600); }
     } else if (b.dataset.set === "update-check") {
