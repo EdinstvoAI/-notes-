@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0 — 2026-12-23
+
+Feature release for `<notes>` on macOS (Apple Silicon) and Windows (x64).
+
+### Customization, Docs, and Localization
+- Toggleable optional sections in Settings without deleting files, plus custom lazy-loaded section manifests (#72).
+- Built-in offline documentation in Settings → Documentation with full-text search across core topics.
+- Synchronized English (`en`) and Serbian (`sr-Latn`) translations across all new UI elements.
+
 ## 2.2.0 — 2026-12-23
 
 Feature release for `<notes>` on macOS (Apple Silicon) and Windows (x64).
