@@ -139,6 +139,79 @@ private func run(_ request: [String: Any]) throws -> Any {
         var destination: NSURL?
         try FileManager.default.trashItem(at: URL(fileURLWithPath: text), resultingItemURL: &destination)
         return destination?.path ?? ""
+    case "secret_exists":
+        // Проверяем только наличие записи без kSecReturnData — macOS не просит пароль login keychain.
+        let service = request["service"] as? String ?? ""
+        let account = request["account"] as? String ?? ""
+        guard !service.isEmpty, !account.isEmpty else { return false }
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+            kSecMatchLimit: kSecMatchLimitOne,
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    case "secret_get":
+        let service = request["service"] as? String ?? ""
+        let account = request["account"] as? String ?? ""
+        guard !service.isEmpty, !account.isEmpty else { return ["found": false] }
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+            kSecReturnData: true,
+            kSecMatchLimit: kSecMatchLimitOne,
+        ]
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecSuccess, let data = found as? Data {
+            return ["found": true, "value": String(decoding: data, as: UTF8.self)]
+        }
+        if status == errSecItemNotFound { return ["found": false] }
+        throw NSError(domain: "keychain", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "keychain read error \(status)"])
+    case "secret_set":
+        // Сначала обновляем запись на месте (сохраняет ACL без лишнего запроса пароля),
+        // а создаём новую только если её нет или старый ACL от прошлой сборки заблокировал обновление.
+        let service = request["service"] as? String ?? ""
+        let account = request["account"] as? String ?? ""
+        let value = request["value"] as? String ?? ""
+        guard !service.isEmpty, !account.isEmpty else { throw CocoaError(.fileWriteInvalidFileName) }
+        let data = Data(value.utf8)
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+        ]
+        var status = SecItemUpdate(query as CFDictionary, [kSecValueData: data] as CFDictionary)
+        if status == errSecAuthFailed || status == errSecInteractionNotAllowed {
+            SecItemDelete(query as CFDictionary)
+            status = errSecItemNotFound
+        }
+        if status == errSecItemNotFound {
+            var add = query
+            add[kSecValueData] = data
+            add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(add as CFDictionary, nil)
+        }
+        if status != errSecSuccess {
+            throw NSError(domain: "keychain", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "keychain write error \(status)"])
+        }
+        return true
+    case "secret_delete":
+        // Удаляем напрямую через SecItemDelete без предварительного чтения секрета (keyring раньше читал его через find_generic_password).
+        let service = request["service"] as? String ?? ""
+        let account = request["account"] as? String ?? ""
+        guard !service.isEmpty, !account.isEmpty else { return true }
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound {
+            throw NSError(domain: "keychain", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "keychain delete error \(status)"])
+        }
+        return true
     case "safe_store":
         guard SecureEnclave.isAvailable else { throw CocoaError(.featureUnsupported) }
         var error: Unmanaged<CFError>?

@@ -426,7 +426,7 @@ struct GithubStatus {
 #[tauri::command]
 async fn github_status(app: tauri::AppHandle) -> Result<GithubStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let signed_in = platform::secrets::token().is_some();
+        let signed_in = platform::secrets::has_token();
         with_vault(&app.state::<AppState>(), |v| {
             let history = notes_core::git::History::open(v.root()).ok();
             Ok(GithubStatus {
@@ -526,7 +526,7 @@ struct LockState {
 #[tauri::command]
 async fn lock_state(now: i64, app: tauri::AppHandle) -> Result<LockState, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let has_pin = platform::secrets::pin().is_some();
+        let has_pin = platform::secrets::has_pin();
         let lock = platform::settings::lock(&app);
         LockState {
             has_pin,
@@ -556,7 +556,7 @@ fn lock_seen(now: i64, app: tauri::AppHandle) {
 
 #[tauri::command]
 fn lock_needed_on_return(inactive_since: i64, now: i64) -> bool {
-    platform::secrets::pin().is_some() && notes_core::lock::policy::on_return(Some(inactive_since), now)
+    platform::secrets::has_pin() && notes_core::lock::policy::on_return(Some(inactive_since), now)
 }
 
 #[tauri::command]
