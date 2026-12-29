@@ -29,6 +29,8 @@ const patterns: [RegExp, Repl, Repl][] = [
   [/^1 шаблон$/, "1 template", "1 šablon"],
   [/^(\d+) шаблон(?:а|ов)?$/, "$1 templates", "šablona: $1"],
   [/^настройки \/ (.+)$/, (_, p) => `settings / ${dict[p]?.en ?? p}`, (_, p) => `podešavanja / ${dict[p]?.sr ?? p}`],
+  [/^задачи \/ (.+)$/, (_, p) => `tasks / ${dict[p]?.en ?? p}`, (_, p) => `zadaci / ${dict[p]?.sr ?? p}`],
+  [/^видео \/ (.+)$/, "video / $1", "video / $1"],
   [/^подключено: (.+)$/, "connected: $1", "povezano: $1"],
   [/^не скачалось: (.+)$/, "download failed: $1", "preuzimanje nije uspelo: $1"],
   [/^только русский, сразу с пунктуацией, (\d+(?:,\d+)?) (мб|гб)( · скачано)?$/, (_, n, u, d) => `Russian only, with punctuation, ${n.replace(",", ".")} ${u === "гб" ? "GB" : "MB"}${d ? " · downloaded" : ""}`, (_, n, u, d) => `samo ruski, sa interpunkcijom, ${n} ${u === "гб" ? "GB" : "MB"}${d ? " · preuzeto" : ""}`],
@@ -42,6 +44,8 @@ const patterns: [RegExp, Repl, Repl][] = [
 ];
 let lang: Lang = "ru";
 const USER = ".note-text, .note-title, .transcript, .task-title, .task-note, [data-note], [data-folder], [data-file], .card, .note-row, .tab, .result-head, .snippet, .device-code, input, textarea";
+// Поля ввода (input, textarea) сами по себе несут системные placeholder/title/aria-label — не исключаем их при переводе атрибутов.
+const USER_ATTR = ".note-text, .note-title, .transcript, .task-title, .task-note, [data-note], [data-folder], [data-file], .card, .note-row, .tab, .result-head, .snippet, .device-code";
 
 export function languageFor(pref: string | undefined): Lang {
   if (pref === "ru" || pref === "en" || pref === "sr") return pref;
@@ -71,7 +75,7 @@ function translate(root: Node) {
     if (n.nodeType === Node.TEXT_NODE) {
       const parent = n.parentElement;
       if (parent && !parent.closest(USER)) { const v = tr(n.nodeValue ?? ""); if (v !== n.nodeValue) n.nodeValue = v; }
-    } else if (n instanceof HTMLElement && !n.closest(USER)) {
+    } else if (n instanceof HTMLElement && !n.closest(USER_ATTR)) {
       for (const a of ["title", "placeholder", "aria-label"]) { const v = n.getAttribute(a); if (v) { const t = tr(v); if (t !== v) n.setAttribute(a, t); } }
     }
     n = walker.nextNode();

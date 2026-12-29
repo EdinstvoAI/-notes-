@@ -35,22 +35,31 @@ function inlineHTML(raw: string, params?: ParamContext): string {
       return `<span class="md-delim">${escape(part)}</span><span class="math-inline" contenteditable="false">${res.html}</span>`;
     }
     let s = escape(part);
+    const unesc = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
     if (params && params.entries.length) {
       s = s.replace(/\{\{([^}\n]+?)\}\}/g, (full, expr) => {
-        const ev = evaluateFormula(expr, params);
+        const rawExpr = unesc(expr);
+        const ev = evaluateFormula(rawExpr, params);
         return ev.ok
           ? `<span class="md-delim">${full}</span><span class="param-val" contenteditable="false" title="${expr}">${escape(ev.text)}</span>`
           : `<span class="md-delim">${full}</span><span class="param-err" contenteditable="false" title="${escape(ev.error)}">!</span>`;
       });
     }
-    s = s.replace(/\[\[([^\]]+)\]\]/g, (_m, raw: string) => {
-      const target = parseLinkTarget(raw);
-      const label = raw.includes("|") ? raw.split("|")[1].trim() : raw.trim();
-      return `<a class="md-wikilink" href="#" data-wikilink="${escape(target.path)}"><span class="md-delim">[[</span>${escape(label)}<span class="md-delim">]]</span></a>`;
-    });
+    // Сначала форматируем ** / ~~ / *, чтобы они не трогали атрибуты уже созданных <a> тегов вики-ссылок.
     s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<span class="md-delim">**</span><strong>$1</strong><span class="md-delim">**</span>');
     s = s.replace(/~~([^~\n]+?)~~/g, '<span class="md-delim">~~</span><del>$1</del><span class="md-delim">~~</span>');
     s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<span class="md-delim">*</span><em>$2</em><span class="md-delim">*</span>');
+    s = s.replace(/\[\[([^\]]+)\]\]/g, (_m, rawEsc: string) => {
+      const raw = unesc(rawEsc);
+      const target = parseLinkTarget(raw);
+      const pipeIdx = rawEsc.indexOf("|");
+      if (pipeIdx >= 0) {
+        const prefix = rawEsc.slice(0, pipeIdx + 1);
+        const alias = rawEsc.slice(pipeIdx + 1);
+        return `<a class="md-wikilink" href="#" data-wikilink="${escape(target.path)}"><span class="md-delim">[[${prefix}</span>${alias}<span class="md-delim">]]</span></a>`;
+      }
+      return `<a class="md-wikilink" href="#" data-wikilink="${escape(target.path)}"><span class="md-delim">[[</span>${rawEsc}<span class="md-delim">]]</span></a>`;
+    });
     return s;
   }).join("");
 }
@@ -754,7 +763,9 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
     const inst = root.querySelector<HTMLElement>(`.md-widget-block[data-widget-inst="${CSS.escape(String(ev.data.id))}"]`);
     if (!inst) return;
     const id = inst.dataset.widgetId ?? "";
-    inst.dataset.source = `\`\`\`widget\nid: ${id}\nstate: ${JSON.stringify(ev.data.state ?? {})}\n\`\`\``;
+    const prevLines = (inst.dataset.source ?? "").split("\n");
+    const extraDims = prevLines.filter((l) => /^(?:width|height)\s*:/i.test(l.trim()));
+    inst.dataset.source = `\`\`\`widget\nid: ${id}${extraDims.length ? "\n" + extraDims.join("\n") : ""}\nstate: ${JSON.stringify(ev.data.state ?? {})}\n\`\`\``;
     onText(textOf(root));
   };
   addEventListener("message", onWidgetMsg);
@@ -763,11 +774,11 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
   const syncTableSource = (block: HTMLElement) => {
     const oldLines = (block.dataset.source ?? "").split("\n");
     const sep = oldLines[1] && isTableSep(oldLines[1]) ? oldLines[1] : null;
-    const ths = [...block.querySelectorAll<HTMLElement>("thead th")].map((c) => (c.textContent ?? "").replace(/\|/g, "\\|").replace(/\n+/g, " ").trim());
+    const ths = [...block.querySelectorAll<HTMLElement>("thead th")].map((c) => rawLineText(c).replace(/\|/g, "\\|").replace(/\n+/g, " ").trim());
     const colCount = Math.max(1, ths.length);
     const sepLine = sep && splitCells(sep).length === colCount ? sep : `| ${Array.from({ length: colCount }, () => "---").join(" | ")} |`;
     const bodyRows = [...block.querySelectorAll<HTMLTableRowElement>("tbody tr")].map((tr) => {
-      const cells = [...tr.querySelectorAll<HTMLElement>("td")].map((c) => (c.textContent ?? "").replace(/\|/g, "\\|").replace(/\n+/g, " ").trim());
+      const cells = [...tr.querySelectorAll<HTMLElement>("td")].map((c) => rawLineText(c).replace(/\|/g, "\\|").replace(/\n+/g, " ").trim());
       while (cells.length < colCount) cells.push("");
       return `| ${cells.slice(0, colCount).join(" | ")} |`;
     });
@@ -918,20 +929,23 @@ export function bindMarkdown(root: HTMLElement, onText: (text: string) => void) 
   // Не пересобираем при переходе фокуса внутрь интерактивных блоков (таблицы, параметры, виджеты #115).
   root.addEventListener("blur", (e) => {
     if (e.relatedTarget instanceof Node && root.contains(e.relatedTarget)) return;
+    // При клике внутрь sandboxed iframe виджета браузер шлёт blur с relatedTarget === null — не пересоздаём iframe.
+    if (document.activeElement instanceof HTMLIFrameElement && root.contains(document.activeElement)) return;
     const text = textOf(root);
     root.innerHTML = renderBlocks(text);
   });
 
   root.addEventListener("input", () => {
     const text = textOf(root);
+    const params = evaluateDocumentParams(text);
     const hasBlocks = root.querySelector(".md-block") !== null;
     if (hasBlocks) {
       // Обновляем inline-форматирование в обычных строках, не трогая отрендеренные блоки (.md-block).
       [...root.children].forEach((el) => {
         if (!(el instanceof HTMLElement) || el.dataset.source !== undefined) return;
-        const raw = el.textContent ?? "";
+        const raw = rawLineText(el);
         if (raw.includes("\n")) return;
-        const wantHTML = lineHTML(raw);
+        const wantHTML = lineHTML(raw, params);
         const tmp = document.createElement("div");
         tmp.innerHTML = wantHTML;
         const next = tmp.firstElementChild as HTMLElement;

@@ -312,14 +312,21 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
 
   const slides = () => splitSlides(raw);
 
+  let pendingSave: { path: string; text: string } | null = null;
+  let openSeq = 0;
+
+  const flushSave = async () => {
+    const job = pendingSave;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    pendingSave = null;
+    if (job) await host.backend.write(job.path, job.text).catch(() => {});
+  };
+
   const scheduleSave = () => {
     if (selection.kind !== "deck") return;
-    const target = selection.path;
+    pendingSave = { path: selection.path, text: raw };
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(async () => {
-      saveTimer = null;
-      await host.backend.write(target, raw).catch(() => {});
-    }, 500);
+    saveTimer = window.setTimeout(() => { void flushSave(); }, 500);
   };
 
   /** Чистое дерево папок и презентаций слева — 1:1 с Заметками. */
@@ -595,6 +602,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
     const row = (e.target as HTMLElement).closest<HTMLElement>("[data-deck]");
     if (!row || !root.isConnected) return;
     e.preventDefault();
+    e.stopPropagation();
     const deckPath = row.dataset.deck!;
     showMenu(e.clientX, e.clientY, [
       {
@@ -609,17 +617,22 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   };
 
   async function openDeck(path: string) {
+    await flushSave();
+    const seq = ++openSeq;
     selection = { kind: "deck", path };
     if (!openDecks.includes(path)) openDecks.push(path);
     title = deckName(path);
     await loadWidgetCodes();
-    raw = (await host.backend.read(path).catch(() => "")) || DEMO_DECK;
+    const loaded = await host.backend.read(path).catch(() => "");
+    if (seq !== openSeq || !root.isConnected) return;
+    raw = loaded || DEMO_DECK;
     index = 0;
     renderDeck();
     blurIn(root);
   }
 
   function closeDeck(path: string) {
+    void flushSave();
     const i = openDecks.indexOf(path);
     if (i < 0) return;
     openDecks.splice(i, 1);
@@ -629,6 +642,7 @@ export function mountSlides(root: HTMLElement, sidebar: HTMLElement, host: Slide
   }
 
   async function createDeck() {
+    await flushSave();
     const folder = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
     if (!findDir(host.tree(), ROOT)) { try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ } }
     const path = await host.backend.create(folder, "новая презентация");

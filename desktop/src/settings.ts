@@ -33,6 +33,7 @@ export interface SettingsHost {
   /** Применить тему и размер текста сразу. */
   apply(prefs: Prefs): void;
   pickVault(): Promise<void>;
+  askInput?: (prompt: string, initial?: string) => Promise<string | null>;
   /** Создать папку в корне, только если её ещё нет (иначе вышла бы «шаблоны 2»). */
   ensureFolder(name: string): Promise<void>;
   /** Перечитать статус истории в шапке. */
@@ -301,6 +302,7 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
   }
 
   function render() {
+    if (!root.isConnected) return;
     const [, title, subtitle] = PAGES.find(([p]) => p === page)!;
     root.innerHTML = `<div class="settings"><h1>${title}</h1><p class="settings-sub">${subtitle}</p><div class="settings-rows">${prefsReady ? body() : note("загружаем…")}${errors.size ? `<p class="sync-error">часть настроек не загрузилась <button class="pill" data-set="retry" ${pending.size ? "disabled" : ""}>повторить</button></p>` : ""}</div></div>`;
     sidebar.innerHTML = PAGES.map(([p, t, , g]) =>
@@ -434,6 +436,7 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       recording = true;
       render();
       const onKey = async (k: KeyboardEvent) => {
+        if (!root.isConnected) { recording = false; removeEventListener("keydown", onKey, true); return; }
         k.preventDefault(); k.stopPropagation();
         if (k.key === "Escape") { done(); return; }
         if (["Control", "Alt", "Shift", "Meta"].includes(k.key)) return;
@@ -504,7 +507,9 @@ export async function mountSettings(root: HTMLElement, sidebar: HTMLElement, hos
       await host.ensureFolder("шаблоны");
       if (host.backend.inTauri) await host.backend.reveal("шаблоны");
     } else if (b.dataset.set === "custom-section") {
-      const name = window.prompt("Название нового подключаемого раздела:", "трекер")?.trim();
+      const name = (host.askInput
+        ? await host.askInput("Название нового подключаемого раздела:", "трекер")
+        : window.prompt("Название нового подключаемого раздела:", "трекер"))?.trim();
       if (!name) return;
       await host.ensureFolder(CUSTOM_SECTIONS_ROOT);
       const created = await host.backend.create(CUSTOM_SECTIONS_ROOT, name);

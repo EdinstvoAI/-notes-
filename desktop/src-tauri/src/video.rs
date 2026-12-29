@@ -4,8 +4,24 @@
 
 use notes_speech::{media, Transcript};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
+
+fn index_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+fn cancelled() -> &'static Mutex<HashSet<String>> {
+    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    SET.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn is_cancelled(id: &str) -> bool {
+    cancelled().lock().map(|s| s.contains(id)).unwrap_or(false)
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Item {
@@ -38,22 +54,36 @@ fn dir(app: &AppHandle) -> PathBuf {
     crate::platform::settings::data_dir(&app).join("transcripts")
 }
 
-pub fn list(app: &AppHandle) -> Vec<Item> {
+fn read_list_unlocked(app: &AppHandle) -> Vec<Item> {
     let mut items: Vec<Item> = std::fs::read_to_string(dir(app).join("index.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     items.sort_by(|a, b| b.added.cmp(&a.added));
     items
 }
 
-fn save_list(app: &AppHandle, items: &[Item]) {
-    let _ = std::fs::create_dir_all(dir(app));
-    let _ = std::fs::write(dir(app).join("index.json"), serde_json::to_string(items).unwrap_or_default());
+pub fn list(app: &AppHandle) -> Vec<Item> {
+    let _guard = index_lock().lock().unwrap_or_else(|e| e.into_inner());
+    read_list_unlocked(app)
+}
+
+fn save_list_unlocked(app: &AppHandle, items: &[Item]) {
+    let folder = dir(app);
+    let _ = std::fs::create_dir_all(&folder);
+    let data = serde_json::to_string(items).unwrap_or_default();
+    let tmp = folder.join("index.json.tmp-notes");
+    if std::fs::write(&tmp, data).is_ok() {
+        let _ = std::fs::rename(&tmp, folder.join("index.json"));
+    }
 }
 
 fn update(app: &AppHandle, item: Item) {
-    let mut items = list(app);
+    let _guard = index_lock().lock().unwrap_or_else(|e| e.into_inner());
+    if is_cancelled(&item.id) {
+        return;
+    }
+    let mut items = read_list_unlocked(app);
     items.retain(|i| i.id != item.id);
     items.push(item);
-    save_list(app, &items);
+    save_list_unlocked(app, &items);
 }
 
 pub fn get(app: &AppHandle, id: &str) -> Option<Transcript> {
@@ -61,14 +91,21 @@ pub fn get(app: &AppHandle, id: &str) -> Option<Transcript> {
 }
 
 pub fn put(app: &AppHandle, id: &str, t: &Transcript) -> Result<(), String> {
-    std::fs::create_dir_all(dir(app)).map_err(|e| e.to_string())?;
-    std::fs::write(dir(app).join(format!("{id}.json")), serde_json::to_string(t).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    let folder = dir(app);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let tmp = folder.join(format!("{id}.json.tmp-notes"));
+    std::fs::write(&tmp, serde_json::to_string(t).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, folder.join(format!("{id}.json"))).map_err(|e| e.to_string())
 }
 
 pub fn delete(app: &AppHandle, id: &str) {
-    let mut items = list(app);
+    if let Ok(mut set) = cancelled().lock() {
+        set.insert(id.to_string());
+    }
+    let _guard = index_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut items = read_list_unlocked(app);
     items.retain(|i| i.id != id);
-    save_list(app, &items);
+    save_list_unlocked(app, &items);
     let _ = std::fs::remove_file(dir(app).join(format!("{id}.json")));
 }
 
@@ -94,6 +131,7 @@ pub fn add(app: AppHandle, path: String, added: String) -> Result<Item, String> 
     let mut working = item.clone();
     std::thread::spawn(move || {
         let emit_progress = |app: &AppHandle, w: &mut Item, pct: u8, stage: &str| {
+            if is_cancelled(&w.id) { return; }
             w.progress = Some(pct);
             w.stage = Some(stage.into());
             update(app, w.clone());
@@ -117,12 +155,16 @@ pub fn add(app: AppHandle, path: String, added: String) -> Result<Item, String> 
             let speakers = notes_speech::speakers::Speakers::new(&store.root);
             if speakers.is_installed() {
                 emit_progress(&app, &mut working, 85, "определяем спикеров…");
-                if let Ok(turns) = speakers.turns(&samples) {
-                    t.assign(&turns);
+                match speakers.turns(&samples) {
+                    Ok(turns) => t.assign(&turns),
+                    Err(e) => eprintln!("video diarization error ({}): {e}", working.id),
                 }
             }
             Ok(t)
         })();
+        if is_cancelled(&working.id) {
+            return;
+        }
         match result {
             Ok(t) => {
                 working.words = Some(t.words());
@@ -143,11 +185,12 @@ pub fn add(app: AppHandle, path: String, added: String) -> Result<Item, String> 
 }
 
 pub fn set_folder(app: &AppHandle, id: &str, folder: Option<String>) {
-    let mut items = list(app);
+    let _guard = index_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut items = read_list_unlocked(app);
     if let Some(i) = items.iter_mut().find(|i| i.id == id) {
         i.folder = folder.filter(|f| !f.trim().is_empty());
     }
-    save_list(app, &items);
+    save_list_unlocked(app, &items);
 }
 
 /// Поиск по расшифровкам, как на маке: все слова запроса (без регистра, ё = е) — в тексте или названии.

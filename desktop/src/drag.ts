@@ -123,7 +123,9 @@ export async function enableFileDrop(host: DragHost) {
     if (p.type === "over") mark(folder);
     else if (p.type === "drop") {
       mark(null);
+      // В разделе «видео» зона .drop-zone лежит внутри .page (не в .sidebar), поэтому передаём дроп даже при folder === null.
       if (folder !== null) void host.copyIn(p.paths, folder);
+      else if (zone) void host.copyIn(p.paths, "");
     } else if (p.type === "enter") mark(folder);
   });
 }

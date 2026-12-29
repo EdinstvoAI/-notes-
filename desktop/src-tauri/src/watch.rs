@@ -22,6 +22,7 @@ pub fn watch(app: AppHandle, root: PathBuf) {
     if w.watch(&root, RecursiveMode::Recursive).is_err() {
         return;
     }
+    let canonical_root = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
     *WATCHER.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
     std::thread::spawn(move || loop {
         let Ok(first) = rx.recv() else { return };
@@ -30,15 +31,15 @@ pub fn watch(app: AppHandle, root: PathBuf) {
         while let Ok(p) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
             paths.push(p);
         }
-        let rel: Vec<String> = paths.iter().filter_map(|p| relative(&root, p)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let rel: Vec<String> = paths.iter().filter_map(|p| relative(&canonical_root, &root, p)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         if !rel.is_empty() {
             let _ = app.emit("vault-changed", rel);
         }
     });
 }
 
-fn relative(root: &Path, p: &Path) -> Option<String> {
-    let rel = p.strip_prefix(root).ok()?;
+fn relative(canonical_root: &Path, raw_root: &Path, p: &Path) -> Option<String> {
+    let rel = p.strip_prefix(canonical_root).or_else(|_| p.strip_prefix(raw_root)).ok()?;
     if rel.components().any(|c| {
         let s = c.as_os_str().to_string_lossy();
         s.starts_with('.') || s.starts_with("_notes_") || s.ends_with(".tmp-notes") || s.contains(".sb-")

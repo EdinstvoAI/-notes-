@@ -407,3 +407,28 @@ test("in-app offline documentation covers core topics and supports search", () =
   assert.match(html, /class="inapp-docs-article"/);
   assert.match(html, /data-doc-search/);
 });
+
+test("regression: multiline YAML tags, wikilink alias target, formula comparison, widget dark bg, root _notes_ file", () => {
+  // 1. Многострочный YAML-список тегов не теряет старые теги и не оставляет висячие строки
+  const yamlMd = "---\ntitle: Test\ntags:\n  - work\n  - urgent\n---\nBody\n";
+  assert.deepEqual(parseNoteTags(yamlMd), ["work", "urgent"]);
+  const updatedYaml = setNoteTags(yamlMd, [...parseNoteTags(yamlMd), "home"]);
+  assert.doesNotMatch(updatedYaml, /^\s+-\s+work/m);
+  assert.deepEqual(parseNoteTags(updatedYaml), ["work", "urgent", "home"]);
+
+  // 2. Вики-ссылка [[target|alias]] сохраняет target| внутри .md-delim, а {{1 < 2}} не падает на HTML-экранировании
+  const html = editorHTML("```params\na = 1\nb = 2\n```\nСм. [[folder/plan|План]] и {{IF(a < b, 10, 20)}}");
+  assert.match(html, /data-wikilink="folder\/plan\.md"/);
+  assert.match(html, /\[\[folder\/plan\|<\/span>План/);
+  assert.match(html, /class="param-val"[^>]*>10</);
+
+  // 3. background-color: #000 в виджете не переписывается в var(--ink)
+  const doc = buildWidgetIframeDoc({ name: "box", version: "1.0", network: false, description: "", code: "<div style=\"background-color:#000;color:#000\">hi</div>" }, {}, "w-1");
+  assert.match(doc, /background-color:#000;/);
+  assert.match(doc, /;color: var\(--ink\)/);
+
+  // 4. Обычная заметка _notes_draft.md в корне не считается служебной папкой
+  assert.equal(isServicePath("_notes_draft.md"), false);
+  assert.equal(isServicePath("_notes_widgets/calc.md"), true);
+  assert.equal(isServicePath("виджеты\\calc.md"), true);
+});

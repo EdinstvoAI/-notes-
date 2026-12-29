@@ -141,13 +141,17 @@ impl Server<'_> {
                 }).to_string())
             }
             "create_note" => {
-                let title = need("title")?.replace('/', "-");
+                let title = need("title")?.trim().replace(['/', '\\'], "-");
+                if title.is_empty() || title.starts_with('.') {
+                    return Err("некорректное название заметки (скрытые файлы запрещены)".into());
+                }
                 let folder = self.check(&s("folder"), true)?;
                 std::fs::create_dir_all(self.vault.resolve(&folder).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                 // Папки уже на диске: ссылку могли подменить между проверкой и созданием — проверяем снова.
                 let folder = self.check(&folder, true)?;
                 // «план 2» и т. д.: существующую заметку не перезаписываем никогда.
                 let note = self.vault.create_note(&folder, &title).map_err(|e| e.to_string())?;
+                let note = self.check(&note, false)?;
                 let text = s("text");
                 self.vault.write(&note, &text).map_err(|e| e.to_string())?;
                 Ok(format!("создана {note} (version: {})", content_version(&text)))
@@ -197,15 +201,25 @@ impl Server<'_> {
                 let path = self.check(&need("path")?, false)?;
                 // Убеждаемся, что заметка существует.
                 let _ = self.vault.read(&path).map_err(|e| e.to_string())?;
-                let mut current_path = path;
                 let title = s("title");
-                if !title.trim().is_empty() {
-                    let clean_title = title.trim().replace(['/', '\\'], "-");
-                    current_path = self.vault.rename(&current_path, &clean_title).map_err(|e| e.to_string())?;
-                }
+                let clean_title = if !title.trim().is_empty() {
+                    let t = title.trim().replace(['/', '\\'], "-");
+                    if t.starts_with('.') {
+                        return Err("некорректное название заметки (скрытые файлы запрещены)".into());
+                    }
+                    Some(t)
+                } else {
+                    None
+                };
+                // Валидируем целевую папку ДО любых изменений на диске.
                 let folder = s("folder");
-                if !folder.trim().is_empty() || args.get("folder").and_then(|v| v.as_str()) == Some("") {
-                    let target_folder = self.check(&folder, true)?;
+                let move_requested = !folder.trim().is_empty() || args.get("folder").and_then(|v| v.as_str()) == Some("");
+                let checked_folder = if move_requested { Some(self.check(&folder, true)?) } else { None };
+                let mut current_path = path;
+                if let Some(t) = clean_title {
+                    current_path = self.vault.rename(&current_path, &t).map_err(|e| e.to_string())?;
+                }
+                if let Some(target_folder) = checked_folder {
                     if !target_folder.is_empty() {
                         std::fs::create_dir_all(self.vault.resolve(&target_folder).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                     }
@@ -247,13 +261,13 @@ impl Server<'_> {
                 let note = self.check(&need("note")?, false)?;
                 let match_title = need("title")?;
                 let found = self.vault.tasks().into_iter()
-                    .find(|(p, t)| p == &note && t.title == match_title)
+                    .find(|(p, t)| (p == &note || p.eq_ignore_ascii_case(&note)) && t.title == match_title)
                     .ok_or_else(|| format!("задача «{match_title}» не найдена в {note}"))?;
-                let (_, mut task) = found;
+                let (actual_note, mut task) = found;
                 if let Some(done) = args["done"].as_bool() {
-                    self.vault.set_done(&note, task.line, &task.raw, done).map_err(|e| e.to_string())?;
+                    self.vault.set_done(&actual_note, task.line, &task.raw, done).map_err(|e| e.to_string())?;
                     // Обновляем raw после изменения чекбокса для последующих операций.
-                    if let Some((_, next)) = self.vault.tasks().into_iter().find(|(p, t)| p == &note && t.line == task.line) {
+                    if let Some((_, next)) = self.vault.tasks().into_iter().find(|(p, t)| p == &actual_note && t.line == task.line) {
                         task = next;
                     }
                 }
@@ -261,16 +275,16 @@ impl Server<'_> {
                 if !due.trim().is_empty() {
                     let (date, time) = parse_due(due.trim())
                         .ok_or_else(|| "due: ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ".to_string())?;
-                    self.vault.set_due(&note, task.line, &task.raw, date.as_deref(), time.as_deref(), task.minutes).map_err(|e| e.to_string())?;
-                    if let Some((_, next)) = self.vault.tasks().into_iter().find(|(p, t)| p == &note && t.line == task.line) {
+                    self.vault.set_due(&actual_note, task.line, &task.raw, date.as_deref(), time.as_deref(), task.minutes).map_err(|e| e.to_string())?;
+                    if let Some((_, next)) = self.vault.tasks().into_iter().find(|(p, t)| p == &actual_note && t.line == task.line) {
                         task = next;
                     }
                 }
                 let new_title = s("new_title");
                 if !new_title.trim().is_empty() {
-                    self.vault.set_task_title(&note, task.line, &task.raw, new_title.trim()).map_err(|e| e.to_string())?;
+                    self.vault.set_task_title(&actual_note, task.line, &task.raw, new_title.trim()).map_err(|e| e.to_string())?;
                 }
-                Ok(format!("задача обновлена в {note}"))
+                Ok(format!("задача обновлена в {actual_note}"))
             }
             "delete_task" => {
                 if args["confirm"].as_bool() != Some(true) {
@@ -278,11 +292,11 @@ impl Server<'_> {
                 }
                 let note = self.check(&need("note")?, false)?;
                 let match_title = need("title")?;
-                let (_, task) = self.vault.tasks().into_iter()
-                    .find(|(p, t)| p == &note && t.title == match_title)
+                let (actual_note, task) = self.vault.tasks().into_iter()
+                    .find(|(p, t)| (p == &note || p.eq_ignore_ascii_case(&note)) && t.title == match_title)
                     .ok_or_else(|| format!("задача «{match_title}» не найдена в {note}"))?;
-                self.vault.delete_task(&note, task.line, &task.raw).map_err(|e| e.to_string())?;
-                Ok(format!("задача «{match_title}» удалена из {note}"))
+                self.vault.delete_task(&actual_note, task.line, &task.raw).map_err(|e| e.to_string())?;
+                Ok(format!("задача «{match_title}» удалена из {actual_note}"))
             }
             "list_widgets" => {
                 let dir = self.check("виджеты", true)?;
@@ -320,7 +334,12 @@ impl Server<'_> {
                 let note = self.check(&need("note")?, false)?;
                 let state = s("state");
                 let state_json = if state.trim().is_empty() { "{}".to_string() } else { state.trim().to_string() };
-                let existing = self.vault.read(&note).unwrap_or_default();
+                let existing = match self.vault.read(&note) {
+                    Ok(t) => t,
+                    Err(crate::vault::VaultError::NotFound) => String::new(),
+                    Err(crate::vault::VaultError::Io(ref e)) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                    Err(e) => return Err(e.to_string()),
+                };
                 let mut lines = vec![format!("id: {raw_name}")];
                 if let Some(w) = args["width"].as_u64() { lines.push(format!("width: {}", w.clamp(240, 824))); }
                 if let Some(h) = args["height"].as_u64() { lines.push(format!("height: {}", h.clamp(80, 720))); }

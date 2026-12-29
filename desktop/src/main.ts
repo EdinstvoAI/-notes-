@@ -607,8 +607,17 @@ async function mountSection(targetPage: HTMLElement) {
     const { mountSettings } = await import("./settings");
     if (!settings.isConnected) return;
     await mountSettings(settings, sidebar, { backend, onCrumb: (t) => (crumb.textContent = t), apply: applyPrefs,
-      pickVault: async () => { const tree = await backend.pickVault(); if (tree) { state.tree = tree; state.tabs = []; state.selection = { kind: "folder", path: "" }; await reload(); } render(); },
-      ensureFolder, refreshSync, sync: async () => { await syncWithGithub(); await refreshSync(); } });
+      pickVault: async () => {
+        const tree = await backend.pickVault();
+        if (tree) {
+          noteTagsCache.clear(); noteTextCache.clear();
+          state.tree = tree; state.tabs = []; state.activeTag = null; state.expanded.clear();
+          state.selection = { kind: "folder", path: "" };
+          await reload();
+        }
+        render();
+      },
+      ensureFolder, refreshSync, sync: async () => { await syncWithGithub(); await refreshSync(); }, askInput });
   }
 }
 
@@ -631,7 +640,13 @@ function renderContent() {
     if (seq !== renderSeq || !next.isConnected) { next.remove(); return; }
     old.classList.add("leaving");
     requestAnimationFrame(() => next.classList.remove("entering"));
-    setTimeout(() => old.remove(), 180);
+    setTimeout(() => {
+      old.remove();
+      // Убираем возможные осиротевшие .page при серии быстрых переключений разделов.
+      for (const p of document.querySelectorAll<HTMLElement>(".content > .page")) {
+        if (p !== page) p.remove();
+      }
+    }, 180);
   });
 }
 
@@ -728,8 +743,11 @@ function bindEditor() {
     const next = title.value.trim();
     if (!next || next === from.split("/").pop()!.replace(/\.md$/, "")) { title.value = from.split("/").pop()!.replace(/\.md$/, ""); return; }
     try {
+      await flushPendingSave();
       const to = await backend.rename(from, next);
       state.tabs = state.tabs.map((p) => (p === from ? to : p));
+      state.pins = state.pins.map((p) => (p === from ? to : p));
+      await backend.setPins(state.pins);
       state.selection = { kind: "note", path: to };
       state.tree = await backend.tree();
       lastKey = `${state.section}:note:${to}:true`;
@@ -861,6 +879,7 @@ app.addEventListener("click", async (e) => {
     const tag = normalizeTag(raw ?? "");
     if (!tag) return;
     const cur = parseNoteTags(state.text);
+    clearTimeout(saveTimer); saveTimer = 0; pendingSave = null;
     state.text = setNoteTags(state.text, [...cur, tag]);
     noteTagsCache.set(state.selection.path, parseNoteTags(state.text));
     await backend.write(state.selection.path, state.text);
@@ -870,6 +889,7 @@ app.addEventListener("click", async (e) => {
   }
   if (el.dataset.tagRmNote && el.dataset.tagVal && state.selection.kind === "note") {
     const cur = parseNoteTags(state.text).filter((t) => t !== el.dataset.tagVal);
+    clearTimeout(saveTimer); saveTimer = 0; pendingSave = null;
     state.text = setNoteTags(state.text, cur);
     noteTagsCache.set(state.selection.path, cur);
     await backend.write(state.selection.path, state.text);
@@ -931,7 +951,7 @@ app.addEventListener("click", async (e) => {
         kids.style.height = `${kids.offsetHeight}px`;
         void kids.offsetHeight;
         kids.classList.add("folding");
-        setTimeout(render, 300);
+        setTimeout(() => { if (state.section === "notes") render(); }, 300);
       } else render();
       return;
     }
@@ -980,6 +1000,7 @@ app.addEventListener("click", async (e) => {
       };
       chunk = snippets[el.dataset.noteIns] ?? "";
     }
+    clearTimeout(saveTimer); saveTimer = 0; pendingSave = null;
     state.text = `${state.text.trimEnd()}${chunk}`;
     await backend.write(state.selection.path, state.text);
     lastKey = "";
@@ -1241,8 +1262,13 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
   if (path) {
     items.push({ label: "Переименовать…", run: async () => {
       const curName = path.split("/").pop()!.replace(/\.md$/, "");
+      const parentDir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
       const nextName = (await askInput(folder ? "Новое имя папки:" : "Новое имя заметки:", curName))?.trim();
       if (!nextName || nextName === curName) return;
+      if (folder && isReservedRootFolderName(parentDir, nextName)) {
+        toast(reservedFolderWarning(nextName));
+        return;
+      }
       try {
         await flushPendingSave();
         const renamed = await backend.rename(path, nextName);
@@ -1277,6 +1303,7 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
     if (backend.inTauri) items.push({ label: revealLabel(), run: () => void backend.reveal(path) });
     items.push("divider");
     items.push({ label: "Удалить", danger: true, run: async () => {
+      if (pendingSave && under(pendingSave.path, path)) { clearTimeout(saveTimer); saveTimer = 0; pendingSave = null; }
       await backend.trash(path);
       undoable("удаление", () => backend.untrash(path));
       state.tabs = state.tabs.filter((p) => !under(p, path));
@@ -1291,6 +1318,7 @@ function itemsFor(path: string, folder: boolean): MenuItem[] {
 }
 
 app.addEventListener("contextmenu", (e) => {
+  if (state.section !== "notes") return;
   const target = e.target as HTMLElement;
   if (target.closest(".note-text, .note-title, input")) return; // в тексте — меню правки ОС
   e.preventDefault();

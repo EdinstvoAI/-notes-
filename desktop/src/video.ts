@@ -157,6 +157,7 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
     // Название — только если модель правда лежит на диске (issue #5); иначе фраза мака «модель не скачана».
     const installed = await invoke<{ id: string; installed: boolean }[]>("models").then((m) => m.find((x) => x.id === id)?.installed ?? false).catch(() => null);
     model = installed === null ? "не удалось проверить модель" : installed ? `распознаёт ${name}` : `модель ${name} не скачана`;
+    if (!root.isConnected) return;
     renderSidebar();
     const item = items.find((i) => i.id === open);
     host.onCrumb(item ? `видео / ${item.title}` : "видео");
@@ -215,9 +216,10 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
     const item = items.find((i) => i.id === open);
     if (!line || !item) return;
     e.preventDefault();
+    e.stopPropagation();
     const t = await invoke<Transcript | null>("video_get", { id: item.id });
     if (!t) return;
-    const known = [...new Set(t.segments.map((s) => s.speaker).filter((s): s is number => s !== undefined))].sort();
+    const known = [...new Set(t.segments.map((s) => s.speaker).filter((s): s is number => s !== undefined))].sort((a, b) => a - b);
     const next = known.length ? Math.max(...known) + 1 : 0;
     const mark = (speaker: number) => async () => { await invoke("video_mark", { id: item.id, index: Number(line.dataset.line), speaker }); await render(); };
     showMenu(e.clientX, e.clientY, [...known.map((s) => ({ label: t.names[s] ?? `спикер ${s + 1}`, run: mark(s) })), { label: "новый спикер", run: mark(next) }]);
@@ -258,6 +260,7 @@ export async function mountVideo(root: HTMLElement, sidebar: HTMLElement, host: 
     const id = b?.dataset.vrow;
     if (!id || !root.isConnected) return;
     e.preventDefault();
+    e.stopPropagation();
     const folders = [...new Set(items.map((i) => i.folder).filter((f): f is string => !!f))].sort();
     showMenu(e.clientX, e.clientY, [
       ...folders.map((f) => ({ label: `в папку «${f}»`, run: async () => { await invoke("video_folder", { id, folder: f }); await render(); } })),

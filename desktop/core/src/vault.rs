@@ -97,10 +97,14 @@ impl Vault {
     }
 
     pub fn tree(&self) -> Folder {
-        self.folder(&self.root, "")
+        let mut visited = std::collections::HashSet::new();
+        if let Ok(canon) = fs::canonicalize(&self.root) {
+            visited.insert(canon);
+        }
+        self.folder(&self.root, "", &mut visited)
     }
 
-    fn folder(&self, dir: &Path, rel: &str) -> Folder {
+    fn folder(&self, dir: &Path, rel: &str, visited: &mut std::collections::HashSet<PathBuf>) -> Folder {
         let mut folders = Vec::new();
         let mut notes = Vec::new();
         let mut files = Vec::new();
@@ -122,7 +126,17 @@ impl Vault {
             }
             let Ok(meta) = item.metadata() else { continue };
             if meta.is_dir() {
-                folders.push(self.folder(&item.path(), &path));
+                // Защита от взаимных симлинков (a/to_b -> ../b, b/to_a -> ../a): не заходим в уже посещённую каноническую папку.
+                let canon = fs::canonicalize(item.path()).ok();
+                if let Some(ref c) = canon {
+                    if !visited.insert(c.clone()) {
+                        continue;
+                    }
+                }
+                folders.push(self.folder(&item.path(), &path, visited));
+                if let Some(ref c) = canon {
+                    visited.remove(c);
+                }
                 continue;
             }
             let ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -410,9 +424,14 @@ impl Vault {
 
     /// Отметить задачу (не)сделанной — правим только квадратик.
     pub fn set_done(&self, rel: &str, line: usize, raw: &str, done: bool) -> Result<(), VaultError> {
-        self.edit_task_line(rel, line, raw, |l| match l.find('[') {
-            Some(i) => format!("{}[{}]{}", &l[..i], if done { 'x' } else { ' ' }, &l[i + 3..]),
-            None => l.to_string(),
+        self.edit_task_line(rel, line, raw, |l| {
+            let Some(i) = l.find('[') else { return l.to_string() };
+            let bytes = l.as_bytes();
+            if bytes.len() >= i + 3 && bytes[i + 2] == b']' && matches!(bytes[i + 1], b' ' | b'x' | b'X') {
+                format!("{}[{}]{}", &l[..i], if done { 'x' } else { ' ' }, &l[i + 3..])
+            } else {
+                l.to_string()
+            }
         })
     }
 
@@ -422,7 +441,12 @@ impl Vault {
         if title.is_empty() {
             return Ok(());
         }
-        let mut text = self.read(rel).unwrap_or_default();
+        let mut text = match self.read(rel) {
+            Ok(t) => t,
+            Err(VaultError::NotFound) => String::new(),
+            Err(VaultError::Io(ref e)) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e),
+        };
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }

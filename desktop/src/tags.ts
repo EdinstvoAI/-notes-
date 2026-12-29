@@ -24,21 +24,35 @@ export function uniqueTags(tags: string[]): string[] {
   return out;
 }
 
-/** Извлекает только явно назначенные теги заметки из YAML frontmatter (`tags: [a, b]`), без автотегов из текста. */
+/** Извлекает только явно назначенные теги заметки из YAML frontmatter (`tags: [a, b]` или YAML-список), без автотегов из текста. */
 export function parseNoteTags(markdown: string): string[] {
   const fm = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown);
   if (!fm) return [];
-  const line = fm[1].match(/^tags:\s*\[([^\]]*)\]/im);
-  if (!line) return [];
+  const lines = fm[1].split(/\r?\n/);
   const found: string[] = [];
-  for (const part of line[1].split(",")) {
-    const t = normalizeTag(part.replace(/^["']|["']$/g, ""));
-    if (t) found.push(t);
+  for (let i = 0; i < lines.length; i++) {
+    const inline = /^tags:\s*\[([^\]]*)\]/i.exec(lines[i].trim());
+    if (inline) {
+      for (const part of inline[1].split(",")) {
+        const t = normalizeTag(part.replace(/^["']|["']$/g, ""));
+        if (t) found.push(t);
+      }
+      break;
+    }
+    if (/^tags:\s*$/i.test(lines[i].trim())) {
+      while (i + 1 < lines.length && /^\s+-\s+/.test(lines[i + 1])) {
+        i++;
+        const raw = lines[i].replace(/^\s+-\s+/, "").trim().replace(/^["']|["']$/g, "");
+        const t = normalizeTag(raw);
+        if (t) found.push(t);
+      }
+      break;
+    }
   }
   return uniqueTags(found);
 }
 
-/** Обновляет список тегов в YAML frontmatter заметки, не повреждая остальной текст и блоки. */
+/** Обновляет список тегов в YAML frontmatter заметки, не повреждая остальной текст и блоки (включая многострочный YAML-список). */
 export function setNoteTags(markdown: string, nextTags: string[]): string {
   const tags = uniqueTags(nextTags);
   const fmRe = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n|$)/;
@@ -46,7 +60,18 @@ export function setNoteTags(markdown: string, nextTags: string[]): string {
   const tagLine = `tags: [${tags.join(", ")}]`;
 
   if (fm) {
-    const lines = fm[1].split(/\r?\n/).filter((l) => !/^tags:\s*/i.test(l.trim()));
+    const rawLines = fm[1].split(/\r?\n/);
+    const lines: string[] = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      const trimmed = rawLines[i].trim();
+      if (/^tags:\s*/i.test(trimmed)) {
+        if (/^tags:\s*$/i.test(trimmed)) {
+          while (i + 1 < rawLines.length && /^\s+-\s+/.test(rawLines[i + 1])) i++;
+        }
+        continue;
+      }
+      lines.push(rawLines[i]);
+    }
     if (tags.length) lines.push(tagLine);
     const rest = markdown.slice(fm[0].length);
     if (!lines.length) return rest;

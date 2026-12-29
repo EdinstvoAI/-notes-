@@ -21,9 +21,12 @@ export function isServiceRootFolder(name: string, depth: number): boolean {
   return depth === 0 && isServiceRootName(name);
 }
 
-/** Принадлежит ли путь внутри хранилища корневой служебной папке (`_notes_widgets/...`, `виджеты/...`). */
+/** Принадлежит ли путь внутри хранилища корневой служебной папке (`_notes_widgets/...`, `виджеты/...`). Файлы в корне (`_notes_draft.md`) не считаются папкой. */
 export function isServicePath(path: string): boolean {
-  const first = path.replace(/^\/+/, "").split("/")[0] ?? "";
+  const norm = path.replace(/\\/g, "/").replace(/^\/+/, "");
+  const slash = norm.indexOf("/");
+  if (slash < 0) return false;
+  const first = norm.slice(0, slash);
   return first !== "" && isServiceRootName(first);
 }
 

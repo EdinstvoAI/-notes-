@@ -216,21 +216,24 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
     ],
   };
   let saveTimer: number | null = null;
-  let dirty = false;
+  let pendingSave: { path: string; text: string } | null = null;
+  let openSeq = 0;
+  let commitInlineEdit: (() => void) | null = null;
 
   const curPage = () => doc.pages[pageIdx] ?? doc.pages[0];
 
+  const flushSave = async () => {
+    const job = pendingSave;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    pendingSave = null;
+    if (job) await host.backend.write(job.path, job.text).catch(() => {});
+  };
+
   const scheduleSave = () => {
-    dirty = true;
     if (selection.kind !== "board") return;
-    const target = selection.path;
+    pendingSave = { path: selection.path, text: serializeBoardMarkdown(doc) };
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(async () => {
-      saveTimer = null;
-      if (!dirty) return;
-      dirty = false;
-      await host.backend.write(target, serializeBoardMarkdown(doc)).catch(() => {});
-    }, 500);
+    saveTimer = window.setTimeout(() => { void flushSave(); }, 500);
   };
 
   /** Чистое дерево папок и досок слева — 1:1 с Заметками, без лишних строк и разграничителей. */
@@ -631,13 +634,23 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
       box.append(ta);
       ta.focus();
       ta.select();
-      const finish = () => { item.text = ta.value; paintCanvas(); scheduleSave(); };
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        commitInlineEdit = null;
+        item.text = ta.value;
+        paintCanvas();
+        scheduleSave();
+      };
+      commitInlineEdit = finish;
       ta.addEventListener("blur", finish);
       ta.addEventListener("keydown", (ke) => { if (ke.key === "Escape") ta.blur(); });
     });
 
     stage.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest(".board-inline-edit, .board-item-del, .board-comment-pop, .board-pin")) return;
+      if (commitInlineEdit) commitInlineEdit();
       const p = curPage();
       const port = (e.target as HTMLElement).closest<HTMLElement>(".board-port");
       if (port) {
@@ -740,10 +753,14 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   async function openBoard(path: string) {
+    if (commitInlineEdit) commitInlineEdit();
+    await flushSave();
+    const seq = ++openSeq;
     selection = { kind: "board", path };
     if (!openBoards.includes(path)) openBoards.push(path);
     await loadBoardWidgets();
     const raw = await host.backend.read(path).catch(() => "");
+    if (seq !== openSeq || !root.isConnected) return;
     const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? "доска";
     doc = parseBoardMarkdown(raw, title);
     pageIdx = 0;
@@ -754,6 +771,8 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   function closeBoard(path: string) {
+    if (commitInlineEdit) commitInlineEdit();
+    void flushSave();
     const i = openBoards.indexOf(path);
     if (i < 0) return;
     openBoards.splice(i, 1);
@@ -763,6 +782,8 @@ export function mountBoards(root: HTMLElement, sidebar: HTMLElement, host: Board
   }
 
   async function createBoard() {
+    if (commitInlineEdit) commitInlineEdit();
+    await flushSave();
     const folder = selection.kind === "folder" ? selection.path : selection.path.split("/").slice(0, -1).join("/") || ROOT;
     if (!findDir(host.tree(), ROOT)) { try { await host.backend.createFolder("", ROOT); } catch { /* уже есть */ } }
     const path = await host.backend.create(folder, "новая доска");
