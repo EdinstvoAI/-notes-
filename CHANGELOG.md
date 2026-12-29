@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.4.3 — 2026-12-29
+
+Stability, macOS Keychain, editor, transcription, and security maintenance release for `<notes>` on macOS and Windows.
+
+### macOS Keychain and Sync
+- Eliminated repeated macOS login keychain password prompts (`#111`) by migrating to modern `SecItem*` APIs in `MacBridge.swift` (`SecItemCopyMatching` without `kSecReturnData` for existence checks, in-place `SecItemUpdate`, direct `SecItemDelete`) plus a process-wide in-memory secret cache.
+- Canonicalized vault root paths in the file watcher (`watch.rs`) so external edits under symlinked paths (including `/var` → `/private/var` on macOS) are never silently dropped.
+
+### Data Safety, Editor, and Widgets
+- Fixed debounced `saveTimer` race conditions across Widgets, Boards, Slides, and Notes (title rename, delete, tag edits, quick-insert) so rapid switches or deletes never overwrite another file or resurrect deleted items.
+- Fixed Markdown corruption in the editor: `rawLineText` on input and table edits, preserving `target|` in `[[target|alias]]`, unescaping `<`/`>` in `{{expr}}`, preserving widget `width`/`height` on `notes-widget-state`, preventing `blur` from resetting widget iframes on click, and preserving `background-color` in dark widget themes.
+- Added full support for multi-line YAML `tags:` lists in frontmatter without corrupting existing keys.
+
+### Video, Speakers, Rust Core, MCP, and UI
+- Synchronized and made `transcripts/index.json` writes atomic, prevented deleted in-progress transcriptions from resurrecting, fixed video drag-and-drop onto `.drop-zone`, and fixed speaker context menu sorting and event propagation.
+- Hardened `Vault::folder` against mutual directory symlink cycles, prevented `Vault::set_done` slice panics on short/non-ASCII lines, prevented `append_task` and MCP `insert_widget` from wiping notes on read errors, blocked hidden dotfile creation/renaming in MCP, and fixed case-insensitive task matching.
+- Fixed Slides PDF context menu bubbling, Settings async sidebar overwrites and hotkey `keydown` listener leak, macOS `askInput` for custom sections, root folder rename reserved-name check, vault switch cache resets, and EN/SR `placeholder` translations.
+
 ## 2.4.2 — 2026-12-23
 
 Bugfix release for `<notes>` on macOS and Windows.
